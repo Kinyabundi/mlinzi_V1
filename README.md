@@ -49,7 +49,23 @@ Each service exposes `GET /health`.
 ## Environment variables
 
 See [.env.example](.env.example). Keys are loaded only through the config
-loader in `packages/shared`.
+loader in `packages/shared` (`loadConfig` + a per-service zod schema):
+
+- Services read the nearest `.env` at startup (Node's built-in loader) or
+  use variables injected by the host.
+- Each service **fails fast** at boot, listing every missing or malformed
+  variable by name. Values are never printed.
+- **Testnet only:** `HEDERA_NETWORK` must be `testnet` and
+  `HEDERA_MIRROR_NODE_URL` must be a testnet mirror node.
+
+| Consumer | Required now |
+| --- | --- |
+| Operator scripts | `HEDERA_NETWORK`, `HEDERA_MIRROR_NODE_URL`, `USDC_TOKEN_ID`, `HEDERA_OPERATOR_ID`, `HEDERA_OPERATOR_KEY` |
+| Guardian | network vars, `GUARDIAN_ACCOUNT_ID`, `GUARDIAN_PRIVATE_KEY`, `HCS_TOPIC_ID`, `DATABASE_URL`, `GUARDIAN_PORT` (default 3001) |
+| Treasury agent | network vars, `TREASURY_HOT_ACCOUNT_ID`, `TREASURY_HOT_PRIVATE_KEY`, `HCS_TOPIC_ID`, `DATABASE_URL`, `GUARDIAN_URL`, `TREASURY_AGENT_PORT` (default 3002) |
+
+LLM, x402, ENS and vault variables are validated too, and become required
+as those features land.
 
 ## Hedera
 
