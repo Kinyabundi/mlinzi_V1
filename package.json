@@ -9,7 +9,7 @@
     "build": "pnpm -r build",
     "lint": "eslint .",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r --filter './packages/*' build && pnpm -r typecheck",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down"
   },
