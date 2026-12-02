@@ -1,0 +1,66 @@
+import type { Asset, Proposal, VerdictOutcome } from "@mlinzi/shared";
+
+export type { Asset, Proposal, VerdictOutcome };
+
+export type RuleId =
+  | "per_tx_limit"
+  | "daily_cap"
+  | "allowlist"
+  | "new_counterparty"
+  | "velocity"
+  | "unusual_amount";
+
+/** Thresholds per asset, in whole units. "escalate" < "reject". */
+export interface AssetLimits {
+  perTxEscalateAbove: number;
+  perTxRejectAbove: number;
+  dailyEscalateAbove: number;
+  dailyRejectAbove: number;
+}
+
+export interface PolicyConfig {
+  limits: Record<Asset, AssetLimits>;
+  /** Hedera account IDs the treasury may ever pay. Anything else is rejected. */
+  allowlist: readonly string[];
+  velocity: {
+    windowMinutes: number;
+    /** Proposals allowed inside the window before escalating. */
+    maxTransactions: number;
+  };
+  unusualAmount: {
+    /** Escalate when amount > multiplier × median of recent same-asset amounts. */
+    multiplier: number;
+    /** Minimum history needed before the rule applies. */
+    minHistory: number;
+  };
+}
+
+export interface PastMove {
+  amount: number;
+  asset: Asset;
+  target: string;
+  at: Date;
+}
+
+/** Facts the caller looks up (db / mirror node). Policy itself never does I/O. */
+export interface PolicyContext {
+  now: Date;
+  /** Already spent today for the proposal's asset. */
+  spentToday: number;
+  /** Earlier executed/approved moves, used for counterparty, velocity and outlier checks. */
+  history: readonly PastMove[];
+}
+
+export interface RuleResult {
+  rule: RuleId;
+  outcome: VerdictOutcome;
+  reason: string;
+}
+
+export interface PolicyDecision {
+  outcome: VerdictOutcome;
+  /** Rules that did not return ALLOW, most severe first. */
+  rulesFired: RuleResult[];
+}
+
+export type Rule = (proposal: Proposal, config: PolicyConfig, context: PolicyContext) => RuleResult;

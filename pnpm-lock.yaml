@@ -276,7 +276,11 @@ importers:
 
   packages/hedera: {}
 
-  packages/policy: {}
+  packages/policy:
+    dependencies:
+      '@mlinzi/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/shared:
     dependencies:
