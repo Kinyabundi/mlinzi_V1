@@ -10,6 +10,7 @@
     "test": "jest"
   },
   "dependencies": {
+    "@mlinzi/shared": "workspace:*",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-express": "^11.2.12",
