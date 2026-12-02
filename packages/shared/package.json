@@ -8,5 +8,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

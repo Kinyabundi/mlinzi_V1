@@ -1,0 +1,160 @@
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { z } from "zod";
+
+/**
+ * Zod-validated configuration. Every key and secret in Mlinzi is read through
+ * here. Rules:
+ *  - testnet only: any other network is refused;
+ *  - fail fast: a missing or malformed variable throws at startup;
+ *  - error messages name the variable, never its value.
+ */
+
+// ---------- field validators ----------
+
+/** Non-empty string; blank values from .env.example count as missing. */
+const required = () => z.string().trim().min(1, { message: "is required", abort: true });
+
+const entityId = (kind: string) =>
+  required().regex(/^0\.0\.\d+$/, `must be a Hedera ${kind} ID like 0.0.1234`);
+
+const hexKey = (kind: string) =>
+  required().regex(/^(0x)?[0-9a-fA-F]{64,}$/, `must be a hex-encoded ${kind} (raw or DER)`);
+
+const port = (fallback: number) => z.coerce.number().int().min(1).max(65535).default(fallback);
+
+const httpUrl = () => required().pipe(z.url({ protocol: /^https?$/, message: "must be an http(s) URL" }));
+
+// ---------- fragments (one per concern) ----------
+
+export const hederaNetworkFields = {
+  HEDERA_NETWORK: z.literal("testnet", { message: "must be 'testnet' — Mlinzi is testnet-only" }),
+  HEDERA_MIRROR_NODE_URL: httpUrl().refine(
+    (u) => new URL(u).hostname.includes("testnet"),
+    "must point at a testnet mirror node",
+  ),
+  USDC_TOKEN_ID: entityId("token"),
+};
+
+export const operatorFields = {
+  HEDERA_OPERATOR_ID: entityId("account"),
+  HEDERA_OPERATOR_KEY: hexKey("private key"),
+};
+
+export const hcsFields = {
+  HCS_TOPIC_ID: entityId("topic"),
+};
+
+export const databaseFields = {
+  DATABASE_URL: required().regex(/^postgres(ql)?:\/\//, "must be a postgresql:// connection URL"),
+};
+
+export const treasuryAccountFields = {
+  TREASURY_HOT_ACCOUNT_ID: entityId("account"),
+  TREASURY_HOT_PRIVATE_KEY: hexKey("private key"),
+};
+
+export const vaultFields = {
+  VAULT_ACCOUNT_ID: entityId("account"),
+  APPROVER_ACCOUNT_ID: entityId("account"),
+  APPROVER_PUBLIC_KEY: hexKey("public key"),
+};
+
+export const guardianAccountFields = {
+  GUARDIAN_ACCOUNT_ID: entityId("account"),
+  GUARDIAN_PRIVATE_KEY: hexKey("private key"),
+};
+
+export const dataAgentAccountFields = {
+  DATA_AGENT_ACCOUNT_ID: entityId("account"),
+  DATA_AGENT_PRIVATE_KEY: hexKey("private key"),
+};
+
+export const llmFields = {
+  ANTHROPIC_API_KEY: required(),
+};
+
+export const x402Fields = {
+  X402_FACILITATOR_URL: httpUrl(),
+  X402_API_KEY: z.string().trim().optional(),
+  X402_MAX_AUTO_PAY_USD: z.coerce.number().positive().max(1, "must be at most 1 (USD)").default(1),
+};
+
+export const ensFields = {
+  SEPOLIA_RPC_URL: httpUrl(),
+  ENS_TEAM_NAME: required().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)*\.eth$/, "must be an ENS name ending in .eth"),
+};
+
+// ---------- per-consumer schemas ----------
+// Day 1 needs only what is required here; later tasks extend these with the
+// llm / x402 / ens / vault fragments as each feature lands.
+
+/** scripts/create-agent-accounts.ts, create-hcs-topic.ts — run before agent IDs exist. */
+export const operatorConfigSchema = z.object({
+  ...hederaNetworkFields,
+  ...operatorFields,
+});
+
+export const guardianConfigSchema = z.object({
+  ...hederaNetworkFields,
+  ...guardianAccountFields,
+  ...hcsFields,
+  ...databaseFields,
+  GUARDIAN_PORT: port(3001),
+});
+
+export const treasuryAgentConfigSchema = z.object({
+  ...hederaNetworkFields,
+  ...treasuryAccountFields,
+  ...hcsFields,
+  ...databaseFields,
+  TREASURY_AGENT_PORT: port(3002),
+  GUARDIAN_URL: httpUrl(),
+});
+
+export type OperatorConfig = z.infer<typeof operatorConfigSchema>;
+export type GuardianConfig = z.infer<typeof guardianConfigSchema>;
+export type TreasuryAgentConfig = z.infer<typeof treasuryAgentConfigSchema>;
+
+// ---------- loading ----------
+
+export class ConfigError extends Error {
+  override readonly name = "ConfigError";
+}
+
+/**
+ * Validate `env` against `schema`. Throws ConfigError listing every bad
+ * variable by name. Values are never included in the message.
+ */
+export function loadConfig<S extends z.ZodType>(
+  schema: S,
+  env: Record<string, string | undefined> = process.env,
+): z.infer<S> {
+  const result = schema.safeParse(env);
+  if (result.success) return result.data;
+
+  const lines = result.error.issues.map((issue) => {
+    const name = issue.path.map(String).join(".") || "(config)";
+    return `  - ${name}: ${issue.code === "invalid_type" ? "is required" : issue.message}`;
+  });
+  throw new ConfigError(`Invalid configuration:\n${lines.join("\n")}`);
+}
+
+/**
+ * Load the nearest .env (walking up from `startDir`) into process.env using
+ * Node's built-in loader. Does nothing if none is found (e.g. on a host that
+ * injects env vars directly). Returns the path loaded, if any.
+ */
+export function loadDotEnv(startDir: string = process.cwd()): string | undefined {
+  let dir = startDir;
+  for (;;) {
+    const candidate = join(dir, ".env");
+    if (existsSync(candidate)) {
+      process.loadEnvFile(candidate);
+      return candidate;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
