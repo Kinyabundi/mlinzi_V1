@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mlinzi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mlinzi
+      POSTGRES_PASSWORD: mlinzi
+      POSTGRES_DB: mlinzi
+    ports:
+      - "5432:5432"
+    volumes:
+      - mlinzi-pgdata:/var/lib/postgresql/data
+
+volumes:
+  mlinzi-pgdata:
