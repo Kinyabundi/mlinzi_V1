@@ -5,6 +5,7 @@
     "moduleResolution": "nodenext",
     "lib": ["ES2022"],
     "strict": true,
+    "isolatedModules": true,
     "noImplicitAny": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
