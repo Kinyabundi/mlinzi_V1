@@ -29,6 +29,8 @@ enum ApprovalStatus {
   PENDING
   SIGNED
   EXPIRED
+  /// Both signed, but the scheduled transfer itself failed (e.g. insufficient balance).
+  FAILED
 }
 
 /// What the treasury agent proposed.
@@ -68,14 +70,19 @@ model Verdict {
 
 /// Escalated moves waiting for a human co-sign.
 model Approval {
-  id         String         @id @default(uuid())
-  proposalId String         @unique
-  proposal   Proposal       @relation(fields: [proposalId], references: [id], onDelete: Cascade)
-  scheduleId String?        @unique
-  status     ApprovalStatus @default(PENDING)
-  signedBy   String?
-  signedAt   DateTime?
-  createdAt  DateTime       @default(now())
+  id           String         @id @default(uuid())
+  proposalId   String         @unique
+  proposal     Proposal       @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  scheduleId   String?        @unique
+  /// ScheduleCreate transaction ID (used to look up the executed transfer).
+  scheduleTxId String?
+  /// The executed transfer's transaction ID and result, once known.
+  executedTxId String?
+  result       String?
+  status       ApprovalStatus @default(PENDING)
+  signedBy     String?
+  signedAt     DateTime?
+  createdAt    DateTime       @default(now())
 
   @@index([status])
 }
