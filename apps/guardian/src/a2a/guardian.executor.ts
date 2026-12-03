@@ -2,7 +2,9 @@ import { Injectable, Logger } from "@nestjs/common";
 import { TaskState } from "@a2a-js/sdk";
 import { AgentEvent, type AgentExecutor, type ExecutionEventBus, type RequestContext } from "@a2a-js/sdk/server";
 import { hashscanTopicUrl, hashscanTransactionUrl } from "@mlinzi/hedera";
+import { ApprovalsService } from "../approvals/approvals.service";
 import { ReviewService } from "../review/review.service";
+import { TaskRegistry } from "../tasks/task-registry.service";
 import { agentMessage, dataPart, parseProposalFromMessage, STATE_FOR_OUTCOME, taskStatus, textPart } from "./parts";
 
 /**
@@ -13,7 +15,11 @@ import { agentMessage, dataPart, parseProposalFromMessage, STATE_FOR_OUTCOME, ta
 export class GuardianExecutor implements AgentExecutor {
   private readonly logger = new Logger(GuardianExecutor.name);
 
-  constructor(private readonly reviews: ReviewService) {}
+  constructor(
+    private readonly reviews: ReviewService,
+    private readonly approvals: ApprovalsService,
+    private readonly tasks: TaskRegistry,
+  ) {}
 
   async execute(ctx: RequestContext, bus: ExecutionEventBus): Promise<void> {
     const { taskId, contextId } = ctx;
@@ -60,6 +66,20 @@ export class GuardianExecutor implements AgentExecutor {
       }
 
       const result = await this.reviews.review(parsed.proposal, taskId);
+
+      // ESCALATE: schedule the move out of the 2-of-2 vault; the task waits for both signatures.
+      let approval: Record<string, unknown> | undefined;
+      if (result.outcome === "ESCALATE") {
+        try {
+          approval = { ...(await this.approvals.requestCoSign(parsed.proposal, result.proposalId, taskId)) };
+          this.tasks.remember(taskId, ctx.context);
+        } catch (e) {
+          this.logger.error(`co-sign request failed for ${taskId}: ${e instanceof Error ? e.message : "unknown error"}`);
+          update(TaskState.TASK_STATE_FAILED, "Escalated, but the guardian could not create the co-sign request");
+          return;
+        }
+      }
+
       const verdict = {
         outcome: result.outcome,
         proposalId: result.proposalId,
@@ -69,6 +89,7 @@ export class GuardianExecutor implements AgentExecutor {
           topicUrl: hashscanTopicUrl(result.hcs.topicId),
           verdictTransactionUrl: hashscanTransactionUrl(result.hcs.verdictTransactionId),
         },
+        ...(approval ? { approval } : {}),
       };
 
       bus.publish(
@@ -92,7 +113,7 @@ export class GuardianExecutor implements AgentExecutor {
       const reasons = result.rulesFired.map((r) => r.reason).join("; ");
       const summary = {
         ALLOW: "ALLOW: proposal is within policy",
-        ESCALATE: `ESCALATE: human co-sign required (${reasons})`,
+        ESCALATE: `ESCALATE: ${reasons}. Awaiting co-sign of schedule ${String(approval?.scheduleId)} by agent and approver`,
         REJECT: `REJECT: ${reasons}`,
       }[result.outcome];
       update(STATE_FOR_OUTCOME[result.outcome], `${summary}. HCS #${result.hcs.verdictSequenceNumber}`, verdict);

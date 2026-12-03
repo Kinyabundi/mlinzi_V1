@@ -1,7 +1,9 @@
 import { Role, TaskState, type Message } from "@a2a-js/sdk";
 import type { AgentExecutionEvent, ExecutionEventBus, RequestContext } from "@a2a-js/sdk/server";
 import type { VerdictOutcome } from "@mlinzi/shared";
+import type { ApprovalsService } from "../approvals/approvals.service";
 import type { ReviewResult, ReviewService } from "../review/review.service";
+import type { TaskRegistry } from "../tasks/task-registry.service";
 import { buildAgentCard, REVIEW_SKILL_ID } from "./agent-card";
 import { GuardianExecutor } from "./guardian.executor";
 import { dataPart, parseProposalFromMessage, textPart } from "./parts";
@@ -48,11 +50,21 @@ function setup(outcome: VerdictOutcome) {
     review: jest.fn().mockResolvedValue(fakeResult(outcome)),
     logInvalidProposal: jest.fn().mockResolvedValue(3),
   };
-  const executor = new GuardianExecutor(reviews as unknown as ReviewService);
-  return { reviews, executor };
+  const approvals = {
+    requestCoSign: jest.fn().mockResolvedValue({ scheduleId: "0.0.42", signersNeeded: ["treasury agent", "human approver"] }),
+  };
+  const tasks = { remember: jest.fn() };
+  const executor = new GuardianExecutor(
+    reviews as unknown as ReviewService,
+    approvals as unknown as ApprovalsService,
+    tasks as unknown as TaskRegistry,
+  );
+  return { reviews, approvals, tasks, executor };
 }
 
-const ctx = (message: Message) => ({ taskId: "t1", contextId: "c1", userMessage: message, task: undefined }) as unknown as RequestContext;
+const CALL_CONTEXT = { user: undefined };
+const ctx = (message: Message) =>
+  ({ taskId: "t1", contextId: "c1", userMessage: message, task: undefined, context: CALL_CONTEXT }) as unknown as RequestContext;
 
 describe("GuardianExecutor", () => {
   it.each([
@@ -68,6 +80,34 @@ describe("GuardianExecutor", () => {
     expect(bus.finalState).toBe(state);
     expect(bus.events.some((e) => e.kind === "artifactUpdate")).toBe(true);
     expect(reviews.review).toHaveBeenCalledWith(PROPOSAL, "t1");
+    expect(bus.done).toBe(true);
+  });
+
+  it("on ESCALATE, schedules a co-sign and remembers the task for the poller", async () => {
+    const { executor, approvals, tasks } = setup("ESCALATE");
+    const bus = new RecordingBus();
+    await executor.execute(ctx(userMessage()), bus as unknown as ExecutionEventBus);
+
+    expect(approvals.requestCoSign).toHaveBeenCalledWith(PROPOSAL, "p1", "t1");
+    expect(tasks.remember).toHaveBeenCalledWith("t1", CALL_CONTEXT);
+    expect(JSON.stringify(bus.events)).toContain("0.0.42");
+    expect(bus.finalState).toBe(TaskState.TASK_STATE_INPUT_REQUIRED);
+  });
+
+  it("does not schedule anything for ALLOW or REJECT", async () => {
+    for (const outcome of ["ALLOW", "REJECT"] as const) {
+      const { executor, approvals } = setup(outcome);
+      await executor.execute(ctx(userMessage()), new RecordingBus() as unknown as ExecutionEventBus);
+      expect(approvals.requestCoSign).not.toHaveBeenCalled();
+    }
+  });
+
+  it("fails the task if the co-sign request can't be created", async () => {
+    const { executor, approvals } = setup("ESCALATE");
+    approvals.requestCoSign.mockRejectedValue(new Error("INSUFFICIENT_PAYER_BALANCE"));
+    const bus = new RecordingBus();
+    await executor.execute(ctx(userMessage()), bus as unknown as ExecutionEventBus);
+    expect(bus.finalState).toBe(TaskState.TASK_STATE_FAILED);
     expect(bus.done).toBe(true);
   });
 
