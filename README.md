@@ -19,7 +19,7 @@ Built for ETHGlobal Agentic Markets. See [architecture.md](architecture.md).
 | `packages/hedera` | Hedera client, HCS logger, mirror node helpers |
 | `packages/policy` | Pure policy functions + tests |
 | `packages/db` | Prisma schema + client |
-| `scripts/` | Account, topic and vault setup; smoke test |
+| `scripts/` | Account, topic and vault setup; smoke test (`@mlinzi/scripts`) |
 
 ## Setup
 
@@ -30,8 +30,23 @@ corepack enable
 pnpm install
 cp .env.example .env        # fill in values — never commit .env
 pnpm db:up                  # local Postgres on :5432
+pnpm db:migrate             # apply Prisma migrations
 pnpm build
 ```
+
+### One-time Hedera setup
+
+Needs `HEDERA_OPERATOR_ID` and `HEDERA_OPERATOR_KEY` in `.env` (a testnet
+ECDSA account from portal.hedera.com).
+
+```bash
+pnpm accounts:create   # treasury hot, guardian, data agent; keys → .env, USDC associated
+pnpm topic:create      # HCS decision-log topic; ID → .env, writes entry #1
+```
+
+Both are safe to re-run (they skip what exists; `--force` replaces). Keys are
+written to `.env` and never printed. The vault account is created on Day 2 by
+`setup-vault-threshold-key.ts`, since its 2-of-2 key needs the approver.
 
 ## Commands
 
@@ -41,6 +56,8 @@ pnpm build
 | `pnpm test` | Jest in every workspace |
 | `pnpm lint` | ESLint across the repo |
 | `pnpm typecheck` | `tsc --noEmit` in every workspace |
+| `pnpm db:migrate` | Create/apply Prisma migrations (dev) |
+| `pnpm accounts:create` / `pnpm topic:create` | One-time Hedera setup (above) |
 | `pnpm --filter @mlinzi/guardian dev` | Run the guardian with watch (port 3001) |
 | `pnpm --filter @mlinzi/treasury-agent dev` | Run the treasury agent with watch (port 3002) |
 
@@ -69,8 +86,18 @@ as those features land.
 
 ## Hedera
 
-- HCS topic ID: _TBD (Day 1)_
-- HashScan links: _TBD_
+All on testnet.
+
+| What | ID |
+| --- | --- |
+| HCS decision-log topic | [`0.0.11706900`](https://hashscan.io/testnet/topic/0.0.11706900) |
+| Treasury hot account | [`0.0.11706890`](https://hashscan.io/testnet/account/0.0.11706890) |
+| Guardian account | [`0.0.11706891`](https://hashscan.io/testnet/account/0.0.11706891) |
+| Data agent account | [`0.0.11706892`](https://hashscan.io/testnet/account/0.0.11706892) |
+| Testnet USDC | `0.0.429274` |
+
+The topic's submit key is 1-of-2 (guardian, treasury hot), so only Mlinzi
+services can write to it. HashScan links for each verdict path: _TBD (smoke test)_
 
 ## ENS
 
