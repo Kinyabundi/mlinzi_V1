@@ -58,10 +58,23 @@ written to `.env` and never printed. The vault account is created on Day 2 by
 | `pnpm typecheck` | `tsc --noEmit` in every workspace |
 | `pnpm db:migrate` | Create/apply Prisma migrations (dev) |
 | `pnpm accounts:create` / `pnpm topic:create` | One-time Hedera setup (above) |
+| `pnpm --filter @mlinzi/guardian start` | Run the built guardian (A2A on :3001) |
+| `pnpm smoke` | Send allow / escalate / reject proposals to a running guardian |
 | `pnpm --filter @mlinzi/guardian dev` | Run the guardian with watch (port 3001) |
 | `pnpm --filter @mlinzi/treasury-agent dev` | Run the treasury agent with watch (port 3002) |
 
 Each service exposes `GET /health`.
+
+## Guardian (A2A)
+
+- Agent Card: `GET /.well-known/agent-card.json` (A2A protocol 1.0)
+- JSON-RPC endpoint: `POST /a2a/jsonrpc`, skill `review_proposal`
+- Send one message with a data part matching the `Proposal` schema
+  (`packages/shared`). The task ends `completed` (ALLOW), `input-required`
+  (ESCALATE: human co-sign) or `failed` (REJECT or invalid input), with a
+  `verdict` artifact holding the rules fired and HCS sequence numbers.
+- Policy limits: `apps/guardian/policy.json`. Allowlist and trusted
+  counterparties: `POLICY_ALLOWLIST`, `POLICY_KNOWN_COUNTERPARTIES` in `.env`.
 
 ## Environment variables
 
@@ -78,7 +91,7 @@ loader in `packages/shared` (`loadConfig` + a per-service zod schema):
 | Consumer | Required now |
 | --- | --- |
 | Operator scripts | `HEDERA_NETWORK`, `HEDERA_MIRROR_NODE_URL`, `USDC_TOKEN_ID`, `HEDERA_OPERATOR_ID`, `HEDERA_OPERATOR_KEY` |
-| Guardian | network vars, `GUARDIAN_ACCOUNT_ID`, `GUARDIAN_PRIVATE_KEY`, `HCS_TOPIC_ID`, `DATABASE_URL`, `GUARDIAN_PORT` (default 3001) |
+| Guardian | network vars, `GUARDIAN_ACCOUNT_ID`, `GUARDIAN_PRIVATE_KEY`, `TREASURY_HOT_ACCOUNT_ID`, `HCS_TOPIC_ID`, `DATABASE_URL`, `GUARDIAN_URL`, `POLICY_ALLOWLIST`, `POLICY_KNOWN_COUNTERPARTIES`, `GUARDIAN_PORT` (default 3001) |
 | Treasury agent | network vars, `TREASURY_HOT_ACCOUNT_ID`, `TREASURY_HOT_PRIVATE_KEY`, `HCS_TOPIC_ID`, `DATABASE_URL`, `GUARDIAN_URL`, `TREASURY_AGENT_PORT` (default 3002) |
 
 LLM, x402, ENS and vault variables are validated too, and become required
@@ -97,7 +110,17 @@ All on testnet.
 | Testnet USDC | `0.0.429274` |
 
 The topic's submit key is 1-of-2 (guardian, treasury hot), so only Mlinzi
-services can write to it. HashScan links for each verdict path: _TBD (smoke test)_
+services can write to it.
+
+### Verdicts on HCS (smoke test, Dec 3)
+
+| Path | Proposal | Task state | HCS | Proof |
+| --- | --- | --- | --- | --- |
+| ALLOW | 1 USDC → data agent | `completed` | #3 | [HashScan](https://hashscan.io/testnet/transaction/0.0.11706891-1796300071-832710543) |
+| ESCALATE | 25 USDC → data agent (over per-tx limit) | `input-required` | #5 | [HashScan](https://hashscan.io/testnet/transaction/0.0.11706891-1796300076-028253460) |
+| REJECT | 1 USDC → account not on allowlist | `failed` | #7 | [HashScan](https://hashscan.io/testnet/transaction/0.0.11706891-1796300074-783639002) |
+
+Each review writes a `PROPOSAL` entry then a `VERDICT` entry (sequence numbers 2–7).
 
 ## ENS
 
