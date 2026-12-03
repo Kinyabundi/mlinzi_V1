@@ -5,9 +5,11 @@
   "scripts": {
     "accounts:create": "tsx create-agent-accounts.ts",
     "topic:create": "tsx create-hcs-topic.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "smoke": "tsx smoke-test.ts"
   },
   "dependencies": {
+    "@a2a-js/sdk": "^1.3.0",
     "@hashgraph/sdk": "^2.81.0",
     "@mlinzi/hedera": "workspace:*",
     "@mlinzi/shared": "workspace:*",

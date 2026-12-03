@@ -326,6 +326,9 @@ importers:
 
   scripts:
     dependencies:
+      '@a2a-js/sdk':
+        specifier: ^1.3.0
+        version: 1.3.0(@grpc/grpc-js@1.12.6)(express@5.2.1(supports-color@8.1.1))
       '@hashgraph/sdk':
         specifier: ^2.81.0
         version: 2.81.0(bn.js@5.2.3)(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(react@19.3.1)(supports-color@8.1.1))(supports-color@8.1.1)

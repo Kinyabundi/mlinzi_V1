@@ -15,7 +15,8 @@
     "db:migrate": "pnpm --filter @mlinzi/db migrate:dev",
     "db:deploy": "pnpm --filter @mlinzi/db migrate:deploy",
     "accounts:create": "pnpm --filter @mlinzi/scripts accounts:create",
-    "topic:create": "pnpm --filter @mlinzi/scripts topic:create"
+    "topic:create": "pnpm --filter @mlinzi/scripts topic:create",
+    "smoke": "pnpm --filter @mlinzi/scripts smoke"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
