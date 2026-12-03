@@ -53,11 +53,12 @@ export interface PolicyContext {
   history: readonly PastMove[];
 }
 
-export interface RuleResult {
+// A type alias (not an interface) so results are plain JSON values, storable as-is.
+export type RuleResult = {
   rule: RuleId;
   outcome: VerdictOutcome;
   reason: string;
-}
+};
 
 export interface PolicyDecision {
   outcome: VerdictOutcome;
