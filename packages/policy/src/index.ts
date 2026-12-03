@@ -5,6 +5,7 @@ import type { PolicyConfig, PolicyContext, PolicyDecision, Proposal, VerdictOutc
 
 export * from "./types";
 export * from "./rules";
+export * from "./schema";
 
 const SEVERITY: Record<VerdictOutcome, number> = { ALLOW: 0, ESCALATE: 1, REJECT: 2 };
 

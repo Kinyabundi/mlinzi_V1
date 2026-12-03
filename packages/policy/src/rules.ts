@@ -30,9 +30,9 @@ export const allowlist: Rule = (p, config) =>
     ? result("allowlist", "ALLOW", "target is allowlisted")
     : result("allowlist", "REJECT", `target ${p.target} is not on the allowlist`);
 
-export const newCounterparty: Rule = (p, _config, ctx) =>
-  ctx.history.some((m) => m.target === p.target)
-    ? result("new_counterparty", "ALLOW", "target has been paid before")
+export const newCounterparty: Rule = (p, config, ctx) =>
+  config.knownCounterparties.includes(p.target) || ctx.history.some((m) => m.target === p.target)
+    ? result("new_counterparty", "ALLOW", "target is a known counterparty")
     : result("new_counterparty", "ESCALATE", `first payment to ${p.target}`);
 
 export const velocity: Rule = (_p, config, ctx) => {

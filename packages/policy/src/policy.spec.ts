@@ -4,6 +4,7 @@ import {
   evaluatePolicy,
   median,
   newCounterparty,
+  PolicyConfigSchema,
   perTxLimit,
   unusualAmount,
   velocity,
@@ -16,6 +17,7 @@ import {
 // Test fixtures only — fake account IDs.
 const KNOWN = "0.0.5001";
 const FRESH = "0.0.5002";
+const TRUSTED = "0.0.5003";
 const STRANGER = "0.0.9999";
 const NOW = new Date("2026-12-03T12:00:00Z");
 
@@ -24,7 +26,8 @@ const config: PolicyConfig = {
     USDC: { perTxEscalateAbove: 10, perTxRejectAbove: 100, dailyEscalateAbove: 50, dailyRejectAbove: 200 },
     HBAR: { perTxEscalateAbove: 100, perTxRejectAbove: 1000, dailyEscalateAbove: 500, dailyRejectAbove: 2000 },
   },
-  allowlist: [KNOWN, FRESH],
+  allowlist: [KNOWN, FRESH, TRUSTED],
+  knownCounterparties: [TRUSTED],
   velocity: { windowMinutes: 10, maxTransactions: 3 },
   unusualAmount: { multiplier: 3, minHistory: 3 },
 };
@@ -129,6 +132,9 @@ describe("new_counterparty", () => {
   it("ALLOWs a target paid before", () => {
     expect(newCounterparty(proposal(), config, context()).outcome).toBe("ALLOW");
   });
+  it("ALLOWs a pre-trusted counterparty with no history", () => {
+    expect(newCounterparty(proposal({ target: TRUSTED }), config, context({ history: [] })).outcome).toBe("ALLOW");
+  });
 });
 
 describe("velocity", () => {
@@ -167,5 +173,18 @@ describe("median", () => {
     [[4, 1, 3, 2], 2.5],
   ])("median(%j) = %d", (values, expected) => {
     expect(median(values)).toBe(expected);
+  });
+});
+
+describe("PolicyConfigSchema", () => {
+  it("accepts the test config", () => {
+    expect(PolicyConfigSchema.safeParse(config).success).toBe(true);
+  });
+  it("requires known counterparties to be allowlisted", () => {
+    expect(PolicyConfigSchema.safeParse({ ...config, knownCounterparties: [STRANGER] }).success).toBe(false);
+  });
+  it("rejects escalate thresholds above reject thresholds", () => {
+    const bad = { ...config, limits: { ...config.limits, USDC: { ...config.limits.USDC, perTxEscalateAbove: 500 } } };
+    expect(PolicyConfigSchema.safeParse(bad).success).toBe(false);
   });
 });

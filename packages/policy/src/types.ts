@@ -22,6 +22,8 @@ export interface PolicyConfig {
   limits: Record<Asset, AssetLimits>;
   /** Hedera account IDs the treasury may ever pay. Anything else is rejected. */
   allowlist: readonly string[];
+  /** Counterparties trusted from day one (e.g. own vault, contracted data provider). */
+  knownCounterparties: readonly string[];
   velocity: {
     windowMinutes: number;
     /** Proposals allowed inside the window before escalating. */
