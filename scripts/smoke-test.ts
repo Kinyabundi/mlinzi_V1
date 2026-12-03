@@ -6,7 +6,7 @@
  *
  * Targets come from .env, never hard-coded:
  *   ALLOW    — small payment to the data agent (allowlisted, known counterparty)
- *   ESCALATE — payment to the data agent above the per-tx limit
+ *   ESCALATE — payment above the per-tx limit; scheduled out of the 2-of-2 vault
  *   REJECT   — payment to the operator account, which is not on the allowlist
  *
  * Note: the velocity rule escalates after 5 allowed moves in 10 minutes, so
@@ -31,6 +31,7 @@ const VerdictArtifact = z.object({
   outcome: z.enum(["ALLOW", "ESCALATE", "REJECT"]),
   rulesFired: z.array(z.object({ rule: z.string(), reason: z.string() })),
   hcs: z.object({ verdictSequenceNumber: z.number(), verdictTransactionUrl: z.string() }),
+  approval: z.object({ scheduleId: z.string(), scheduleUrl: z.string(), from: z.string() }).optional(),
 });
 
 interface Case {
@@ -69,7 +70,7 @@ async function main(): Promise<void> {
       expected: "ESCALATE",
       proposal: {
         action: "TRANSFER",
-        amount: 25,
+        amount: 12,
         asset: "USDC",
         target: config.DATA_AGENT_ACCOUNT_ID,
         reasoning: "Prepay the data agent for a month of price feeds",
@@ -92,6 +93,7 @@ async function main(): Promise<void> {
   console.log(`Guardian: ${config.GUARDIAN_URL}   HCS topic: ${hashscanTopicUrl(config.HCS_TOPIC_ID)}\n`);
 
   let failures = 0;
+  const schedules: string[] = [];
   for (const c of cases) {
     const result = await client.sendMessage({
       tenant: "",
@@ -126,6 +128,10 @@ async function main(): Promise<void> {
     console.log(`    task ${task.id}   HCS #${v.hcs.verdictSequenceNumber}`);
     console.log(`    ${v.hcs.verdictTransactionUrl}`);
     if (v.rulesFired.length) console.log(`    rules: ${v.rulesFired.map((r) => `${r.rule} (${r.reason})`).join("; ")}`);
+    if (v.approval) {
+      schedules.push(v.approval.scheduleId);
+      console.log(`    co-sign: schedule ${v.approval.scheduleId} (from vault ${v.approval.from})  ${v.approval.scheduleUrl}`);
+    }
     console.log();
   }
 
@@ -134,6 +140,11 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log("All three verdicts match and are on HCS.");
+  for (const id of schedules) {
+    console.log(`\nTo execute the escalated move, both signers must sign within 30 minutes:`);
+    console.log(`  pnpm schedule:sign ${id} --as agent`);
+    console.log(`  pnpm schedule:sign ${id} --as approver`);
+  }
 }
 
 main().catch((e: unknown) => {
