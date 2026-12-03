@@ -8,5 +8,10 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest"
+  },
+  "dependencies": {
+    "@hashgraph/sdk": "^2.81.0",
+    "@mlinzi/shared": "workspace:*",
+    "zod": "^4.6.7"
   }
 }
