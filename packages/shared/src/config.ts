@@ -49,9 +49,29 @@ export const databaseFields = {
   DATABASE_URL: required().regex(/^postgres(ql)?:\/\//, "must be a postgresql:// connection URL"),
 };
 
-export const treasuryAccountFields = {
+/** The treasury's account ID alone — for services that must not hold its key. */
+export const treasuryAccountIdField = {
   TREASURY_HOT_ACCOUNT_ID: entityId("account"),
+};
+
+export const treasuryAccountFields = {
+  ...treasuryAccountIdField,
   TREASURY_HOT_PRIVATE_KEY: hexKey("private key"),
+};
+
+/** Comma-separated Hedera account IDs, e.g. "0.0.1,0.0.2". Blank means empty list. */
+const accountIdList = () =>
+  z
+    .string()
+    .default("")
+    .transform((s) => s.split(",").map((x) => x.trim()).filter(Boolean))
+    .pipe(z.array(z.string().regex(/^0\.0\.\d+$/, "must be comma-separated Hedera account IDs")));
+
+export const policyListFields = {
+  /** Accounts the treasury may pay at all. Everything else is rejected. */
+  POLICY_ALLOWLIST: accountIdList(),
+  /** Allowlisted accounts trusted from day one (no new-counterparty escalation). */
+  POLICY_KNOWN_COUNTERPARTIES: accountIdList(),
 };
 
 export const vaultFields = {
@@ -98,9 +118,13 @@ export const operatorConfigSchema = z.object({
 export const guardianConfigSchema = z.object({
   ...hederaNetworkFields,
   ...guardianAccountFields,
+  ...treasuryAccountIdField,
   ...hcsFields,
   ...databaseFields,
+  ...policyListFields,
   GUARDIAN_PORT: port(3001),
+  /** Public base URL, advertised in the Agent Card. */
+  GUARDIAN_URL: httpUrl(),
 });
 
 export const treasuryAgentConfigSchema = z.object({

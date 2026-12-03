@@ -21,6 +21,8 @@ const guardianEnv = {
   GUARDIAN_PRIVATE_KEY: FAKE_KEY,
   HCS_TOPIC_ID: "0.0.2002",
   DATABASE_URL: "postgresql://u:p@localhost:5432/db",
+  TREASURY_HOT_ACCOUNT_ID: "0.0.3003",
+  GUARDIAN_URL: "http://localhost:3001",
 };
 
 function errorOf(fn: () => unknown): ConfigError {
@@ -38,6 +40,24 @@ describe("loadConfig", () => {
     const config = loadConfig(guardianConfigSchema, guardianEnv);
     expect(config.GUARDIAN_PORT).toBe(3001);
     expect(config.HCS_TOPIC_ID).toBe("0.0.2002");
+  });
+
+  it("parses comma-separated policy account lists", () => {
+    const config = loadConfig(guardianConfigSchema, {
+      ...guardianEnv,
+      POLICY_ALLOWLIST: " 0.0.10, 0.0.11 ,",
+    });
+    expect(config.POLICY_ALLOWLIST).toEqual(["0.0.10", "0.0.11"]);
+    expect(config.POLICY_KNOWN_COUNTERPARTIES).toEqual([]);
+  });
+
+  it("rejects malformed policy account lists", () => {
+    const err = errorOf(() => loadConfig(guardianConfigSchema, { ...guardianEnv, POLICY_ALLOWLIST: "0.0.10,alice" }));
+    expect(err.message).toContain("POLICY_ALLOWLIST");
+  });
+
+  it("does not require the treasury private key for the guardian", () => {
+    expect(() => loadConfig(guardianConfigSchema, guardianEnv)).not.toThrow();
   });
 
   it("coerces ports from strings", () => {
