@@ -1,0 +1,8 @@
+{
+  "limits": {
+    "USDC": { "perTxEscalateAbove": 10, "perTxRejectAbove": 100, "dailyEscalateAbove": 50, "dailyRejectAbove": 200 },
+    "HBAR": { "perTxEscalateAbove": 50, "perTxRejectAbove": 500, "dailyEscalateAbove": 200, "dailyRejectAbove": 1000 }
+  },
+  "velocity": { "windowMinutes": 10, "maxTransactions": 5 },
+  "unusualAmount": { "multiplier": 3, "minHistory": 3 }
+}
