@@ -11,7 +11,9 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r --filter './packages/*' build && pnpm -r typecheck",
     "db:up": "docker compose up -d postgres",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @mlinzi/db migrate:dev",
+    "db:deploy": "pnpm --filter @mlinzi/db migrate:deploy"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
