@@ -23,6 +23,7 @@ const guardianEnv = {
   DATABASE_URL: "postgresql://u:p@localhost:5432/db",
   TREASURY_HOT_ACCOUNT_ID: "0.0.3003",
   GUARDIAN_URL: "http://localhost:3001",
+  VAULT_ACCOUNT_ID: "0.0.4004",
 };
 
 function errorOf(fn: () => unknown): ConfigError {

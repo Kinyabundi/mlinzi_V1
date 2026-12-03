@@ -122,6 +122,8 @@ export const guardianConfigSchema = z.object({
   ...hcsFields,
   ...databaseFields,
   ...policyListFields,
+  /** Source of escalated moves (2-of-2 agent + approver). */
+  VAULT_ACCOUNT_ID: entityId("account"),
   GUARDIAN_PORT: port(3001),
   /** Public base URL, advertised in the Agent Card. */
   GUARDIAN_URL: httpUrl(),
