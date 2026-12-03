@@ -83,3 +83,76 @@ export function parseLogMessage(base64: string): DecisionLogEntry | null {
     return null;
   }
 }
+
+// ---------- tokens ----------
+
+const TokenResponse = z.object({ decimals: z.coerce.number().int().nonnegative() });
+
+const decimalsCache = new Map<string, number>();
+
+/** Token decimals from the mirror node (cached — they never change). */
+export async function getTokenDecimals(mirrorUrl: string, tokenId: string): Promise<number> {
+  const cached = decimalsCache.get(tokenId);
+  if (cached !== undefined) return cached;
+  const { decimals } = TokenResponse.parse(await getJson(`${mirrorUrl}/api/v1/tokens/${tokenId}`));
+  decimalsCache.set(tokenId, decimals);
+  return decimals;
+}
+
+// ---------- scheduled transactions ----------
+
+/** Network default lifetime of a schedule when no expiration is set. */
+export const DEFAULT_SCHEDULE_LIFETIME_SECONDS = 30 * 60;
+
+const ScheduleResponse = z.object({
+  schedule_id: z.string(),
+  consensus_timestamp: z.string(),
+  executed_timestamp: z.string().nullable(),
+  expiration_time: z.string().nullable().optional(),
+  deleted: z.boolean(),
+  signatures: z.array(z.object({ public_key_prefix: z.string(), consensus_timestamp: z.string() })),
+});
+export type ScheduleInfo = z.infer<typeof ScheduleResponse>;
+
+export type ScheduleStatus = "PENDING" | "EXECUTED" | "DELETED" | "EXPIRED";
+
+export async function getSchedule(mirrorUrl: string, scheduleId: string): Promise<ScheduleInfo | null> {
+  const res = await fetch(`${mirrorUrl}/api/v1/schedules/${scheduleId}`, { headers: { accept: "application/json" } });
+  if (res.status === 404) return null; // not ingested by the mirror node yet
+  if (!res.ok) throw new Error(`Mirror node ${res.status} for schedule ${scheduleId}`);
+  return ScheduleResponse.parse(await res.json());
+}
+
+/** "1700000000.123456789" → milliseconds. */
+export const timestampToMs = (ts: string) => Math.floor(Number(ts) * 1000);
+
+export function scheduleStatus(info: ScheduleInfo, now: Date): ScheduleStatus {
+  if (info.executed_timestamp) return "EXECUTED";
+  if (info.deleted) return "DELETED";
+  const expiresAt = info.expiration_time
+    ? timestampToMs(info.expiration_time)
+    : timestampToMs(info.consensus_timestamp) + DEFAULT_SCHEDULE_LIFETIME_SECONDS * 1000;
+  return now.getTime() > expiresAt ? "EXPIRED" : "PENDING";
+}
+
+const ScheduledTxResponse = z.object({
+  transactions: z.array(z.object({ result: z.string(), transaction_id: z.string(), scheduled: z.boolean() })),
+});
+
+/**
+ * Result of the inner transaction a schedule executed (e.g. "SUCCESS" or
+ * "INSUFFICIENT_TOKEN_BALANCE"), looked up by the ScheduleCreate transaction ID.
+ */
+export async function getScheduledTransactionResult(
+  mirrorUrl: string,
+  scheduleCreateTxId: string,
+): Promise<{ result: string; transactionId: string } | null> {
+  const [payer, ts] = scheduleCreateTxId.split("@");
+  if (!ts) return null;
+  const id = `${payer}-${ts.replace(".", "-")}`;
+  const data = ScheduledTxResponse.parse(await getJson(`${mirrorUrl}/api/v1/transactions/${id}?scheduled=true`));
+  const tx = data.transactions.find((t) => t.scheduled);
+  return tx ? { result: tx.result, transactionId: tx.transaction_id } : null;
+}
+
+export const hashscanScheduleUrl = (scheduleId: string) => `${HASHSCAN}/schedule/${scheduleId}`;

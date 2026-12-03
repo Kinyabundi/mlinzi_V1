@@ -1,4 +1,4 @@
-import { AccountId, Client, PrivateKey } from "@hashgraph/sdk";
+import { AccountId, Client, PrivateKey, PublicKey } from "@hashgraph/sdk";
 
 export interface OperatorCredentials {
   /** Only "testnet" is accepted — Mlinzi refuses every other network. */
@@ -19,6 +19,16 @@ export function parsePrivateKey(value: string): PrivateKey {
     return hex.length === 64 ? PrivateKey.fromStringECDSA(hex) : PrivateKey.fromStringDer(hex);
   } catch {
     throw new Error("Could not parse private key (expected raw ECDSA hex or DER hex)");
+  }
+}
+
+/** Parse a public key: raw compressed ECDSA hex (66 chars) or DER hex. */
+export function parsePublicKey(value: string): PublicKey {
+  const hex = value.trim().replace(/^0x/i, "");
+  try {
+    return hex.length === 66 ? PublicKey.fromStringECDSA(hex) : PublicKey.fromString(hex);
+  } catch {
+    throw new Error("Could not parse public key (expected compressed ECDSA hex or DER hex)");
   }
 }
 
