@@ -13,7 +13,9 @@
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @mlinzi/db migrate:dev",
-    "db:deploy": "pnpm --filter @mlinzi/db migrate:deploy"
+    "db:deploy": "pnpm --filter @mlinzi/db migrate:deploy",
+    "accounts:create": "pnpm --filter @mlinzi/scripts accounts:create",
+    "topic:create": "pnpm --filter @mlinzi/scripts topic:create"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -22,7 +24,6 @@
     "eslint": "^10.16.0",
     "jest": "^30.5.2",
     "ts-jest": "^29.4.15",
-    "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0"
   }
