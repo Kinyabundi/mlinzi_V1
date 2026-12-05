@@ -118,16 +118,18 @@ describe("loadConfig", () => {
     expect(err.message).not.toContain("cdcd");
   });
 
-  it("requires GUARDIAN_URL for the treasury agent", () => {
+  it("requires GUARDIAN_URL and the Anthropic key for the treasury agent", () => {
     const err = errorOf(() =>
       loadConfig(treasuryAgentConfigSchema, {
         ...base,
         TREASURY_HOT_ACCOUNT_ID: "0.0.3003",
         TREASURY_HOT_PRIVATE_KEY: FAKE_KEY,
         HCS_TOPIC_ID: "0.0.2002",
-        DATABASE_URL: "postgresql://u:p@localhost:5432/db",
+        VAULT_ACCOUNT_ID: "0.0.4004",
+        DATA_AGENT_ACCOUNT_ID: "0.0.5005",
       }),
     );
     expect(err.message).toContain("GUARDIAN_URL: is required");
+    expect(err.message).toContain("ANTHROPIC_API_KEY: is required");
   });
 });

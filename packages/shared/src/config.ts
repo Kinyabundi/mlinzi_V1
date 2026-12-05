@@ -133,9 +133,14 @@ export const treasuryAgentConfigSchema = z.object({
   ...hederaNetworkFields,
   ...treasuryAccountFields,
   ...hcsFields,
-  ...databaseFields,
+  ...llmFields,
   TREASURY_AGENT_PORT: port(3002),
   GUARDIAN_URL: httpUrl(),
+  /** Counterparties the agent knows about (it may propose only to these). */
+  VAULT_ACCOUNT_ID: entityId("account"),
+  DATA_AGENT_ACCOUNT_ID: entityId("account"),
+  /** Minutes between scheduled runs; 0 disables the loop (manual trigger only). */
+  AGENT_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(0),
 });
 
 export type OperatorConfig = z.infer<typeof operatorConfigSchema>;
