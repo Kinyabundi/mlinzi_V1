@@ -18,7 +18,10 @@
     "topic:create": "pnpm --filter @mlinzi/scripts topic:create",
     "smoke": "pnpm --filter @mlinzi/scripts smoke",
     "vault:setup": "pnpm --filter @mlinzi/scripts vault:setup",
-    "schedule:sign": "pnpm --filter @mlinzi/scripts schedule:sign"
+    "schedule:sign": "pnpm --filter @mlinzi/scripts schedule:sign",
+    "hcs:log": "pnpm --filter @mlinzi/scripts hcs:log",
+    "agent:start": "pnpm --filter @mlinzi/treasury-agent start",
+    "guardian:start": "pnpm --filter @mlinzi/guardian start"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
