@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import type { Actor, FeedMessage } from "@/lib/feed";
 import { SCENARIO_IDS, SCENARIOS, type ScenarioId } from "@/lib/scenarios";
@@ -11,12 +11,19 @@ const TOKEN_KEY = "mlinzi.runToken";
 /** The agent's run report, read defensively: only what this panel shows. */
 const ReportSchema = z.object({
   price: z
-    .object({ ok: z.boolean(), paidTinybars: z.number().nullable().optional(), transaction: z.string().nullable().optional(), reason: z.string().optional() })
+    .object({
+      ok: z.boolean(),
+      paidTinybars: z.number().nullable().optional(),
+      transaction: z.string().nullable().optional(),
+      reason: z.string().optional(),
+    })
     .optional(),
   agent: z.object({
     decision: z.string(),
     reasoning: z.string(),
-    proposal: z.object({ action: z.string(), amount: z.number(), asset: z.string(), target: z.string(), targetEns: z.string().optional() }).optional(),
+    proposal: z
+      .object({ action: z.string(), amount: z.number(), asset: z.string(), target: z.string(), targetEns: z.string().optional() })
+      .optional(),
   }),
   guardian: z
     .object({
@@ -46,8 +53,7 @@ const OUTCOME_TONE: Record<string, string> = {
 };
 
 /** "0.0.1@1700000000.123" → HashScan URL. (Inlined: shared packages pull in Node-only config code.) */
-const hashscanTransactionUrl = (txId: string) =>
-  `https://hashscan.io/testnet/transaction/${txId.replace(/@(\d+)\.(\d+)$/, "-$1-$2")}`;
+const hashscanTransactionUrl = (txId: string) => `https://hashscan.io/testnet/transaction/${txId.replace(/@(\d+)\.(\d+)$/, "-$1-$2")}`;
 
 /** Only links to HashScan are rendered; report contents are untrusted. */
 const safeLink = (u: string | null | undefined) => (u && u.startsWith("https://hashscan.io/") ? u : null);
@@ -108,40 +114,44 @@ export function RunPanel({
     <section className="mt-10">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[22px] font-semibold tracking-tight">Run the agent</h2>
-        <p className="text-[13px] text-muted">Starts one real cycle on testnet. Every message below is read back from Hedera as it lands.</p>
+        <p className="text-[13px] text-muted">
+          Starts one real cycle on testnet. Every message below is read back from Hedera as it lands.
+        </p>
       </div>
-      <div className="mt-4 rounded-xl border border-line bg-card p-5">
-        <label className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-muted">Run token</span>
-          <input
-            type="password"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => {
-              setToken(e.target.value);
-              sessionStorage.setItem(TOKEN_KEY, e.target.value);
-            }}
-            placeholder="RUN_TOKEN (kept in this tab only)"
-            className="min-w-[260px] flex-1 rounded-md border border-line bg-paper px-3 py-2 font-mono"
-          />
-        </label>
-        <div className="mt-4 grid gap-3 sm:grid-cols-4">
-          {SCENARIO_IDS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              disabled={!!running || !token.trim()}
-              onClick={() => void run(id)}
-              className="rounded-lg border border-line bg-paper p-4 text-left transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <div className="font-semibold">{running === id ? `Running… ${elapsed}s` : SCENARIOS[id].label}</div>
-              <div className="mt-1 text-[13px] text-muted">{SCENARIOS[id].expect}</div>
-            </button>
-          ))}
+      <div className="mt-4 grid gap-6 rounded-xl border border-line bg-card p-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="min-w-0">
+          <label className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="text-muted">Run token</span>
+            <input
+              type="password"
+              autoComplete="off"
+              value={token}
+              onChange={(e) => {
+                setToken(e.target.value);
+                sessionStorage.setItem(TOKEN_KEY, e.target.value);
+              }}
+              placeholder="RUN_TOKEN (kept in this tab only)"
+              className="min-w-[260px] flex-1 rounded-md border border-line bg-paper px-3 py-2 font-mono"
+            />
+          </label>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {SCENARIO_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                disabled={!!running || !token.trim()}
+                onClick={() => void run(id)}
+                className="rounded-lg border border-line bg-paper p-4 text-left transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <div className="font-semibold">{running === id ? `Running… ${elapsed}s` : SCENARIOS[id].label}</div>
+                <div className="mt-1 text-[13px] text-muted">{SCENARIOS[id].expect}</div>
+              </button>
+            ))}
+          </div>
+          {error && <p className="mt-4 rounded-md border border-reject bg-reject-soft px-3 py-2 text-sm text-reject">{error}</p>}
+          {report && <ReportView scenario={report.scenario} report={report.data} />}
         </div>
         <Conversation feed={feed} accounts={accounts} since={since} running={!!running} elapsed={elapsed} />
-        {error && <p className="mt-4 rounded-md border border-reject bg-reject-soft px-3 py-2 text-sm text-reject">{error}</p>}
-        {report && <ReportView scenario={report.scenario} report={report.data} />}
       </div>
     </section>
   );
@@ -156,7 +166,12 @@ const ACTOR_STYLE: Record<Actor, { label: string; badge: string }> = {
   human: { label: "Human approver", badge: "bg-escalate text-white" },
   hedera: { label: "Hedera", badge: "bg-muted text-paper" },
 };
-const ACTOR_ROLE: Partial<Record<Actor, AccountView["role"]>> = { treasury: "treasury", data: "vendor", guardian: "guardian", human: "approver" };
+const ACTOR_ROLE: Partial<Record<Actor, AccountView["role"]>> = {
+  treasury: "treasury",
+  data: "vendor",
+  guardian: "guardian",
+  human: "approver",
+};
 const TONE_BORDER: Record<FeedMessage["tone"], string> = {
   neutral: "border-line",
   ok: "border-allow",
@@ -166,7 +181,8 @@ const TONE_BORDER: Record<FeedMessage["tone"], string> = {
 
 /** What's probably happening right now, from the last message of the run. */
 function nextStep(last: FeedMessage | undefined, name: (a: Actor) => string): string {
-  if (!last || last.via === "incoming request" || last.via === "schedule") return `${name("treasury")} is buying the HBAR/USD price from ${name("data")} over x402…`;
+  if (!last || last.via === "incoming request" || last.via === "schedule")
+    return `${name("treasury")} is buying the HBAR/USD price from ${name("data")} over x402…`;
   if (last.via.startsWith("x402")) return "Claude is reading the balances, the price and the request…";
   if (last.via === "A2A · review_proposal") return `${name("guardian")} is checking policy and verifying the target's ENS name…`;
   if (last.via === "A2A · verdict") return `${name("treasury")} is acting on the verdict…`;
@@ -192,42 +208,58 @@ function Conversation({
     const role = ACTOR_ROLE[actor];
     return (role && byRole.get(role)?.ens?.name) || ACTOR_STYLE[actor].label;
   };
+  const listRef = useRef<HTMLOListElement>(null);
   // Allow for clock skew between this browser and Hedera consensus time.
   const shown = since === null ? feed.slice(-6) : feed.filter((m) => Date.parse(m.at) >= since - 15_000);
   const title = since === null ? "Latest activity on HCS" : "Live conversation";
+  const lastSeq = shown.at(-1)?.seq;
+  // Keep the newest message in view, like a chat.
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  }, [lastSeq, running]);
 
   return (
-    <div className="mt-5 border-t border-line pt-5">
+    <div className="flex min-w-0 flex-col rounded-lg bg-paper p-4 lg:border-l lg:border-line">
       <div className="flex items-center gap-2 text-[13px] font-medium text-muted">
         {running && <span className="pulse-dot h-2 w-2 rounded-full bg-allow" />}
         {title}
         {running && <span className="tabular-nums">· {elapsed}s</span>}
       </div>
-      <ol className="mt-3 grid gap-3">
-        {shown.map((m) => (
-          <li key={m.seq} className={`feed-in rounded-lg border-l-4 bg-paper px-4 py-3 ${TONE_BORDER[m.tone]}`}>
-            <div className="flex flex-wrap items-center gap-2 text-[13px]">
-              <span className={`rounded-full px-2 py-0.5 font-semibold ${ACTOR_STYLE[m.from].badge}`}>{name(m.from)}</span>
-              <span className="text-muted">→</span>
-              <span className={`rounded-full px-2 py-0.5 font-semibold ${ACTOR_STYLE[m.to].badge}`}>{name(m.to)}</span>
-              <span className="rounded border border-line px-1.5 font-mono text-[12px] text-muted">{m.via}</span>
-              <span className="ml-auto font-mono text-[12px] text-muted">
-                {new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-              </span>
-            </div>
-            <div className="mt-1.5 text-[16px] font-semibold">
-              {m.text}
-              {m.account && <> {byAccount.get(m.account) ?? m.account}</>}
-            </div>
-            {m.detail && <div className="mt-0.5 text-[14px] text-muted">{m.detail}</div>}
-            <div className="mt-1 flex gap-3">
-              <Ext href={m.proof}>HCS #{m.seq}</Ext>
-              {m.link && safeLink(m.link.href) && <Ext href={m.link.href}>{m.link.label}</Ext>}
-            </div>
-          </li>
-        ))}
+      <ol ref={listRef} className="mt-3 flex max-h-[560px] flex-col gap-3 overflow-y-auto pr-1">
+        {shown.map((m) => {
+          // Messenger layout: the treasury agent speaks on the right, everyone it talks to on the left.
+          const mine = m.from === "treasury";
+          return (
+            <li key={m.seq} className={`feed-in flex ${mine ? "justify-end" : "justify-start"}`}>
+              <div
+                className={`w-fit max-w-[88%] rounded-2xl border-2 px-4 py-3 ${TONE_BORDER[m.tone]} ${
+                  mine ? "rounded-br-sm bg-allow-soft" : "rounded-bl-sm bg-card"
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                  <span className={`rounded-full px-2 py-0.5 font-semibold ${ACTOR_STYLE[m.from].badge}`}>{name(m.from)}</span>
+                  <span className="text-muted">→</span>
+                  <span className={`rounded-full px-2 py-0.5 font-semibold ${ACTOR_STYLE[m.to].badge}`}>{name(m.to)}</span>
+                  <span className="rounded border border-line px-1.5 font-mono text-[12px] text-muted">{m.via}</span>
+                  <span className="ml-auto font-mono text-[12px] text-muted">
+                    {new Date(m.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                  </span>
+                </div>
+                <div className="mt-1.5 text-[16px] font-semibold">
+                  {m.text}
+                  {m.account && <> {byAccount.get(m.account) ?? m.account}</>}
+                </div>
+                {m.detail && <div className="mt-0.5 text-[14px] text-muted">{m.detail}</div>}
+                <div className="mt-1 flex gap-3">
+                  <Ext href={m.proof}>HCS #{m.seq}</Ext>
+                  {m.link && safeLink(m.link.href) && <Ext href={m.link.href}>{m.link.label}</Ext>}
+                </div>
+              </div>
+            </li>
+          );
+        })}
         {running && (
-          <li className="flex items-center gap-3 rounded-lg border border-dashed border-line px-4 py-3 text-[14px] text-muted">
+          <li className="flex w-fit max-w-[88%] items-center gap-3 rounded-2xl rounded-bl-sm border border-dashed border-line bg-card px-4 py-3 text-[14px] text-muted">
             <span className="typing" aria-hidden="true">
               <i />
               <i />
@@ -271,7 +303,9 @@ function ReportView({ scenario, report }: { scenario: ScenarioId; report: Report
         <Step n={3} title="Guardian verdict">
           {v ? (
             <>
-              <span className={`inline-block rounded-full border px-3 py-0.5 text-sm font-semibold ${OUTCOME_TONE[v.outcome] ?? ""}`}>{v.outcome}</span>{" "}
+              <span className={`inline-block rounded-full border px-3 py-0.5 text-sm font-semibold ${OUTCOME_TONE[v.outcome] ?? ""}`}>
+                {v.outcome}
+              </span>{" "}
               {verdictTx && <Ext href={verdictTx}>on HCS</Ext>}
               <ul className="mt-2 list-disc pl-5 text-sm text-muted">
                 {v.rulesFired.map((r) => (
@@ -306,7 +340,9 @@ function ReportView({ scenario, report }: { scenario: ScenarioId; report: Report
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-3">
-      <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-[13px] font-semibold text-paper">{n}</div>
+      <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand text-[13px] font-semibold text-paper">
+        {n}
+      </div>
       <div className="min-w-0">
         <div className="font-semibold">{title}</div>
         <div>{children}</div>
