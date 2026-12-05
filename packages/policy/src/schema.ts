@@ -20,6 +20,7 @@ export const PolicyConfigSchema = z
     allowlist: z.array(accountId),
     knownCounterparties: z.array(accountId),
     vaultAccounts: z.array(accountId),
+    requireTargetEns: z.boolean(),
     velocity: z.object({ windowMinutes: z.number().positive(), maxTransactions: z.number().int().positive() }),
     unusualAmount: z.object({ multiplier: z.number().gt(1), minHistory: z.number().int().nonnegative() }),
   })
@@ -32,6 +33,7 @@ export const PolicyConfigSchema = z
 /** Policy limits as stored in a JSON file — account lists come from env. */
 export const PolicyLimitsFileSchema = z.object({
   limits: z.object({ HBAR: limits, USDC: limits }),
+  requireTargetEns: z.boolean().default(false),
   velocity: z.object({ windowMinutes: z.number().positive(), maxTransactions: z.number().int().positive() }),
   unusualAmount: z.object({ multiplier: z.number().gt(1), minHistory: z.number().int().nonnegative() }),
 });

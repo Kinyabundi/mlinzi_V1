@@ -150,6 +150,37 @@ services can write to it.
 
 Each review writes a `PROPOSAL` entry then a `VERDICT` entry (sequence numbers 2–7).
 
-## ENS
+## ENS (ENSv2 on Sepolia)
 
-- Team name and agent subnames: _TBD (Day 3)_
+The agents are an ENS fleet under **`mlinzi.eth`**: records-only ENSv2
+subnames on the name's PermissionedResolver, written by a manager key the
+owner delegated to with **Enhanced Access Control** (text / data / address
+roles only, never relink or upgrade). Set up with `pnpm ens:setup`; verify
+with `pnpm ens:setup --check`.
+
+| Name | Hedera account | Records |
+| --- | --- | --- |
+| `treasury.mlinzi.eth` | `0.0.11706890` | agent-context, accounts[296] + consent, payment-preference (USDC, HBAR) |
+| `guardian.mlinzi.eth` | `0.0.11706891` | agent-context, **agent-endpoint[a2a]** (Agent Card), accounts[296] + consent |
+| `data.mlinzi.eth` | `0.0.11706892` | agent-context, **agent-endpoint[web]** (x402 price), accounts[296] + consent, payment-preference (HBAR, USDC) |
+
+- **ENSIP-26** `agent-context` (JSON) and `agent-endpoint[a2a|web]`.
+- **ENSIP-28** `accounts[296]` lists the agent's Hedera testnet EVM address
+  (chain 296); `accounts[296][<addr>]` holds an EIP-712 consent **signed by
+  the agent's own key** (Hedera ECDSA keys are secp256k1, so the signature
+  recovers to the account's EVM alias).
+- **ENSIP-31** `payment-preference`: ERC-7930 entries for Hedera testnet USDC
+  (`0.0.429274` as its long-zero EVM address) and native HBAR.
+- **ENSIP-11** address for coin type `0x80000000 | 296`.
+- **EAC**: each agent's address may update its own `agent-context`.
+
+How ENS is used, not just published:
+
+- The treasury agent **discovers** the guardian's A2A endpoint and the data
+  agent's price endpoint, account and payment preferences from ENS at runtime
+  (`.env` URLs are only fallbacks), and won't pay in an asset the seller's
+  ENSIP-31 preferences don't list.
+- The guardian **verifies** every `targetEns`: the name must list the target's
+  Hedera EVM address with a valid signed consent, or the proposal is REJECTed
+  (`ens_identity`). Transfers with no ENS identity escalate to a human
+  (`requireTargetEns` in `policy.json`). The smoke test includes a spoof case.

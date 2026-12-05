@@ -7,6 +7,7 @@ import { buildLogEntry, logDecision, type HederaClient } from "@mlinzi/hedera";
 import { getHbarReceived, getHbarUsdRate, usdToTinybars } from "@mlinzi/hedera/mirror";
 import type { TreasuryAgentConfig } from "@mlinzi/shared";
 import { z } from "zod";
+import { DiscoveryService, prefersAsset } from "../agent/discovery.service";
 import { TREASURY_CONFIG } from "../config/config.module";
 import { HEDERA_CLIENT } from "../infra/infra.module";
 
@@ -41,12 +42,19 @@ export class PricePurchaseService {
   constructor(
     @Inject(HEDERA_CLIENT) private readonly hedera: HederaClient,
     @Inject(TREASURY_CONFIG) private readonly config: TreasuryAgentConfig,
+    private readonly discovery: DiscoveryService,
   ) {}
 
   async buyPrice(): Promise<PricePurchase> {
-    const url = new URL(PRICE_PATH, this.config.DATA_AGENT_URL).toString();
     let capTinybars = 0;
+    let seller = this.config.DATA_AGENT_ACCOUNT_ID;
     try {
+      // Endpoint, payee and accepted assets come from the seller's ENS name.
+      const { data } = await this.discovery.fleet();
+      if (!data.endpoint) throw new Error(`no price endpoint published for ${data.ens}`);
+      if (data.paysIn && !prefersAsset(data, null)) throw new Error(`${data.ens} does not list HBAR in its payment preferences`);
+      seller = data.accountId ?? seller;
+      const url = data.endpoint;
       const rate = await getHbarUsdRate(this.config.HEDERA_MIRROR_NODE_URL);
       capTinybars = usdToTinybars(this.config.X402_MAX_AUTO_PAY_USD, rate.usdPerHbar);
 
@@ -71,7 +79,7 @@ export class PricePurchaseService {
         settlement.amount = await getHbarReceived(
           this.config.HEDERA_MIRROR_NODE_URL,
           settlement.transaction,
-          this.config.DATA_AGENT_ACCOUNT_ID,
+          seller,
         );
       }
       const logged = await logDecision(
@@ -79,7 +87,7 @@ export class PricePurchaseService {
         this.config.HCS_TOPIC_ID,
         buildLogEntry("EXECUTION", SERVICE, {
           event: "x402_price_purchase",
-          seller: this.config.DATA_AGENT_ACCOUNT_ID,
+          seller,
           resource: PRICE_PATH,
           asset: "HBAR",
           paidTinybars: settlement.amount,
@@ -98,7 +106,7 @@ export class PricePurchaseService {
         this.config.HCS_TOPIC_ID,
         buildLogEntry("EXECUTION", SERVICE, {
           event: "x402_payment_refused",
-          seller: this.config.DATA_AGENT_ACCOUNT_ID,
+          seller,
           resource: PRICE_PATH,
           capTinybars,
           reason,

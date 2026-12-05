@@ -1,4 +1,5 @@
 import {
+  ensIdentity,
   allowlist,
   dailyCap,
   evaluatePolicy,
@@ -30,6 +31,7 @@ const config: PolicyConfig = {
   allowlist: [KNOWN, FRESH, TRUSTED, VAULT],
   knownCounterparties: [TRUSTED, VAULT],
   vaultAccounts: [VAULT],
+  requireTargetEns: false,
   velocity: { windowMinutes: 10, maxTransactions: 3 },
   unusualAmount: { multiplier: 3, minHistory: 3 },
 };
@@ -214,5 +216,32 @@ describe("vault deposits", () => {
 
   it("still applies limits to TRANSFERs to the vault address", () => {
     expect(perTxLimit(proposal({ amount: 25, target: VAULT }), config, context()).outcome).toBe("ESCALATE");
+  });
+});
+
+describe("ens_identity", () => {
+  const named = (over: Partial<Proposal> = {}) => proposal({ targetEns: "data.mlinzi.eth", ...over });
+
+  it("ALLOWs when the target's ENS name verified", () => {
+    const ens = { name: "data.mlinzi.eth", ok: true, reason: "consent valid" };
+    expect(evaluatePolicy(named(), config, context({ ens })).outcome).toBe("ALLOW");
+  });
+
+  it("REJECTs when the ENS name does not list the target or the consent fails", () => {
+    const ens = { name: "data.mlinzi.eth", ok: false, reason: "does not list 0xabc as a Hedera account" };
+    const d = evaluatePolicy(named(), config, context({ ens }));
+    expect(d.outcome).toBe("REJECT");
+    expect(d.rulesFired[0]).toMatchObject({ rule: "ens_identity", reason: expect.stringContaining("does not list") });
+  });
+
+  it("REJECTs a named target that was never checked, or checked under another name", () => {
+    expect(ensIdentity(named(), config, context()).outcome).toBe("REJECT");
+    expect(ensIdentity(named(), config, context({ ens: { name: "evil.eth", ok: true, reason: "" } })).outcome).toBe("REJECT");
+  });
+
+  it("ESCALATEs an unnamed transfer only when ENS identity is required", () => {
+    expect(ensIdentity(proposal(), config, context()).outcome).toBe("ALLOW");
+    expect(ensIdentity(proposal(), { ...config, requireTargetEns: true }, context()).outcome).toBe("ESCALATE");
+    expect(ensIdentity(proposal({ action: "VAULT_DEPOSIT", target: VAULT }), { ...config, requireTargetEns: true }, context()).outcome).toBe("ALLOW");
   });
 });

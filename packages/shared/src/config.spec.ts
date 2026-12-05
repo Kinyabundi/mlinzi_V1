@@ -24,6 +24,7 @@ const guardianEnv = {
   TREASURY_HOT_ACCOUNT_ID: "0.0.3003",
   GUARDIAN_URL: "http://localhost:3001",
   VAULT_ACCOUNT_ID: "0.0.4004",
+  SEPOLIA_RPC_URL: "https://ethereum-sepolia-rpc.publicnode.com",
 };
 
 function errorOf(fn: () => unknown): ConfigError {
@@ -118,7 +119,7 @@ describe("loadConfig", () => {
     expect(err.message).not.toContain("cdcd");
   });
 
-  it("requires GUARDIAN_URL and the Anthropic key for the treasury agent", () => {
+  it("requires ENS settings and the Anthropic key for the treasury agent", () => {
     const err = errorOf(() =>
       loadConfig(treasuryAgentConfigSchema, {
         ...base,
@@ -130,7 +131,7 @@ describe("loadConfig", () => {
         DATA_AGENT_URL: "http://localhost:3003",
       }),
     );
-    expect(err.message).toContain("GUARDIAN_URL: is required");
+    expect(err.message).toContain("ENS_TEAM_NAME: is required");
     expect(err.message).toContain("ANTHROPIC_API_KEY: is required");
   });
 });

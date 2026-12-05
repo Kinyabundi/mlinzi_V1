@@ -129,6 +129,8 @@ export const guardianConfigSchema = z.object({
   ...policyListFields,
   /** Source of escalated moves (2-of-2 agent + approver). */
   VAULT_ACCOUNT_ID: entityId("account"),
+  /** For verifying counterparties' ENS names (ENSIP-28) on Sepolia. */
+  SEPOLIA_RPC_URL: httpUrl(),
   GUARDIAN_PORT: port(3001),
   /** Public base URL, advertised in the Agent Card. */
   GUARDIAN_URL: httpUrl(),
@@ -140,14 +142,16 @@ export const treasuryAgentConfigSchema = z.object({
   ...hcsFields,
   ...llmFields,
   TREASURY_AGENT_PORT: port(3002),
-  GUARDIAN_URL: httpUrl(),
+  /** Peers are discovered from ENS (<role>.ENS_TEAM_NAME); these URLs are only fallbacks. */
+  ...ensFields,
+  GUARDIAN_URL: httpUrl().optional(),
   /** Counterparties the agent knows about (it may propose only to these). */
   VAULT_ACCOUNT_ID: entityId("account"),
   DATA_AGENT_ACCOUNT_ID: entityId("account"),
   /** Minutes between scheduled runs; 0 disables the loop (manual trigger only). */
   AGENT_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(0),
-  /** Where the agent buys prices over x402. */
-  DATA_AGENT_URL: httpUrl(),
+  /** Fallback for the data agent's price endpoint if ENS has none. */
+  DATA_AGENT_URL: httpUrl().optional(),
   ...x402BuyerFields,
 });
 

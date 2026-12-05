@@ -7,6 +7,10 @@ import {
   scheduleStatus,
   timestampToMs,
 } from "@mlinzi/hedera/mirror";
+import { createPublicClient, http, type Hex, type PublicClient } from "viem";
+import { sepolia } from "viem/chains";
+import { verifyAgentAccount } from "@mlinzi/ens";
+import { getAccountEvmAddress } from "@mlinzi/hedera/mirror";
 import type { DashboardConfig } from "./config";
 import { collectPurchases, groupDecisions, summarize, type Decision, type Purchase, type Stats } from "./decisions";
 
@@ -17,6 +21,8 @@ export interface AccountView {
   keys: string;
   hbar: number;
   usdc: number;
+  /** ENS name and whether it verifies (ENSIP-28 account + signed consent). */
+  ens?: { name: string; verified: boolean };
 }
 
 export interface PendingApproval {
@@ -45,6 +51,31 @@ export interface DashboardState {
 }
 
 const LOG_LIMIT = 100;
+const ENS_TTL_MS = 5 * 60_000;
+let ensCache: { at: number; names: Map<string, { name: string; verified: boolean }> } | undefined;
+
+/** ENS names of the fleet (<role>.<team>), verified the same way the guardian does. Cached; ENS changes rarely. */
+async function fleetEns(config: DashboardConfig): Promise<Map<string, { name: string; verified: boolean }>> {
+  if (!config.ENS_TEAM_NAME || !config.SEPOLIA_RPC_URL) return new Map();
+  if (ensCache && Date.now() - ensCache.at < ENS_TTL_MS) return ensCache.names;
+  const client = createPublicClient({ chain: sepolia, transport: http(config.SEPOLIA_RPC_URL) }) as PublicClient;
+  const fleet = [
+    ["treasury", config.TREASURY_HOT_ACCOUNT_ID],
+    ["guardian", config.GUARDIAN_ACCOUNT_ID],
+    ["data", config.DATA_AGENT_ACCOUNT_ID],
+  ] as const;
+  const names = new Map<string, { name: string; verified: boolean }>();
+  await Promise.all(
+    fleet.map(async ([label, accountId]) => {
+      const name = `${label}.${config.ENS_TEAM_NAME}`;
+      const evm = await getAccountEvmAddress(config.HEDERA_MIRROR_NODE_URL, accountId).catch(() => null);
+      const check = evm ? await verifyAgentAccount(client, name, evm as Hex).catch(() => null) : null;
+      names.set(accountId, { name, verified: !!check?.ok });
+    }),
+  );
+  ensCache = { at: Date.now(), names };
+  return names;
+}
 
 export async function buildState(config: DashboardConfig, now: Date = new Date()): Promise<DashboardState> {
   const mirror = config.HEDERA_MIRROR_NODE_URL;
@@ -63,10 +94,17 @@ export async function buildState(config: DashboardConfig, now: Date = new Date()
     { role: "approver", label: "Human approver", accountId: config.APPROVER_ACCOUNT_ID, keys: "HashPack wallet — co-signs escalations" },
     { role: "guardian", label: "Guardian", accountId: config.GUARDIAN_ACCOUNT_ID, keys: "writes the HCS log; holds no treasury key" },
   ];
+  const ens = await fleetEns(config).catch(() => new Map<string, { name: string; verified: boolean }>());
   const accounts = await Promise.all(
     accountSpecs.map(async (spec) => {
       const b = await getAccountBalances(mirror, spec.accountId);
-      return { ...spec, hbar: b.hbarTinybars / 1e8, usdc: (b.tokens[config.USDC_TOKEN_ID] ?? 0) / 10 ** decimals };
+      const name = ens.get(spec.accountId);
+      return {
+        ...spec,
+        hbar: b.hbarTinybars / 1e8,
+        usdc: (b.tokens[config.USDC_TOKEN_ID] ?? 0) / 10 ** decimals,
+        ...(name ? { ens: name } : {}),
+      };
     }),
   );
 

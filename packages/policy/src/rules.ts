@@ -16,6 +16,20 @@ const spending =
   (p, config, ctx) =>
     isVaultDeposit(p, config) ? result(id, "ALLOW", "deposit into the treasury vault is not spending") : rule(p, config, ctx);
 
+/** The target's ENS identity must verify; unverified transfers need a human if configured so. */
+export const ensIdentity: Rule = (p, config, ctx) => {
+  if (p.targetEns) {
+    if (!ctx.ens || ctx.ens.name !== p.targetEns) return result("ens_identity", "REJECT", `ENS name ${p.targetEns} was not verified`);
+    return ctx.ens.ok
+      ? result("ens_identity", "ALLOW", `${p.targetEns} verified: ${ctx.ens.reason}`)
+      : result("ens_identity", "REJECT", `${p.targetEns}: ${ctx.ens.reason}`);
+  }
+  if (config.requireTargetEns && p.action === "TRANSFER") {
+    return result("ens_identity", "ESCALATE", "counterparty has no verified ENS identity");
+  }
+  return result("ens_identity", "ALLOW", "no ENS identity required");
+};
+
 export const vaultDepositTarget: Rule = (p, config) =>
   p.action !== "VAULT_DEPOSIT" || config.vaultAccounts.includes(p.target)
     ? result("vault_deposit_target", "ALLOW", "target is consistent with the action")
@@ -83,6 +97,7 @@ export function median(values: readonly number[]): number {
 }
 
 export const ALL_RULES: readonly Rule[] = [
+  ensIdentity,
   vaultDepositTarget,
   allowlist,
   perTxLimit,

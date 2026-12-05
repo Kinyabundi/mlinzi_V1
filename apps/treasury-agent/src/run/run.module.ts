@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { DiscoveryService } from "../agent/discovery.service";
 import { ObservationService } from "../agent/observation.service";
 import { ProposalAgent } from "../agent/proposal-agent.service";
 import { ExecutorService } from "../executor/executor.service";
@@ -9,6 +10,6 @@ import { RunService } from "./run.service";
 
 @Module({
   controllers: [RunController],
-  providers: [ObservationService, ProposalAgent, GuardianClient, ExecutorService, PricePurchaseService, RunService],
+  providers: [DiscoveryService, ObservationService, ProposalAgent, GuardianClient, ExecutorService, PricePurchaseService, RunService],
 })
 export class RunModule {}

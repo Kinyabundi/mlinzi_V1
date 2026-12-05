@@ -66,7 +66,7 @@ export function Dashboard({
 
 function DashboardBody({ initial, walletEnabled }: { initial: DashboardState; walletEnabled: boolean }) {
   const { state, error } = useLiveState(initial);
-  const names = useMemo(() => new Map(state.accounts.map((a) => [a.accountId, a.label])), [state.accounts]);
+  const names = useMemo(() => new Map(state.accounts.map((a) => [a.accountId, a.ens?.name ?? a.label])), [state.accounts]);
 
   return (
     <main className="mx-auto max-w-[1240px] px-4 pb-24 sm:px-8">
@@ -291,6 +291,11 @@ function Accounts({ accounts }: { accounts: AccountView[] }) {
             className={`block rounded-xl border border-line border-t-4 bg-card p-4 hover:border-ink ${ROLE_ACCENT[a.role]}`}
           >
             <div className="text-[15px] font-semibold">{a.label}</div>
+            {a.ens && (
+              <div className="font-mono text-[13px]" title={a.ens.verified ? "ENSIP-28: lists this account with a signed consent" : "ENS record not verified"}>
+                {a.ens.name} <span className={a.ens.verified ? "text-allow" : "text-reject"}>{a.ens.verified ? "✓" : "✗"}</span>
+              </div>
+            )}
             <div className="font-mono text-[13px] text-muted">{a.accountId} ↗</div>
             <div className="mt-3 text-[24px] font-semibold tabular-nums leading-none">
               {fmt(a.usdc)} <span className="text-[15px] font-medium text-muted">USDC</span>

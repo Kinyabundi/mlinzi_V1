@@ -220,3 +220,11 @@ export async function getHbarReceived(
   }
   return null;
 }
+
+const AccountEvmResponse = z.object({ evm_address: z.string().nullable() });
+
+/** The EVM address the network associates with a Hedera account (its ECDSA alias, or long-zero form). */
+export async function getAccountEvmAddress(mirrorUrl: string, accountId: string): Promise<string | null> {
+  const data = AccountEvmResponse.parse(await getJson(`${mirrorUrl}/api/v1/accounts/${accountId}`));
+  return data.evm_address ? data.evm_address.toLowerCase() : null;
+}

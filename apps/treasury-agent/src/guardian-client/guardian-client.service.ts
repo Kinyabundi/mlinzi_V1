@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { Inject, Injectable } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { Role, TaskState, type Task } from "@a2a-js/sdk";
 import { ClientFactory, type Client } from "@a2a-js/sdk/client";
-import { GuardianVerdictSchema, type GuardianVerdict, type Proposal, type TreasuryAgentConfig } from "@mlinzi/shared";
-import { TREASURY_CONFIG } from "../config/config.module";
+import { GuardianVerdictSchema, type GuardianVerdict, type Proposal } from "@mlinzi/shared";
+import { DiscoveryService } from "../agent/discovery.service";
 
 export const TERMINAL_STATES = new Set([
   TaskState.TASK_STATE_COMPLETED,
@@ -54,14 +54,20 @@ export function readGuardianTask(task: Task): GuardianReply {
 export class GuardianClient {
   private client?: Promise<Client>;
 
-  constructor(@Inject(TREASURY_CONFIG) private readonly config: TreasuryAgentConfig) {}
+  constructor(private readonly discovery: DiscoveryService) {}
 
+  /** Agent Card URL comes from ENS: agent-endpoint[a2a] on guardian.<team>. */
   private connect(): Promise<Client> {
-    // Fetch the Agent Card once; reset on failure so the next call retries.
-    this.client ??= new ClientFactory().createFromUrl(this.config.GUARDIAN_URL).catch((e: unknown) => {
-      this.client = undefined;
-      throw e;
-    });
+    this.client ??= this.discovery
+      .fleet()
+      .then((fleet) => {
+        if (!fleet.guardian.endpoint) throw new Error(`no A2A endpoint for ${fleet.guardian.ens}`);
+        return new ClientFactory().createFromUrl(fleet.guardian.endpoint, "");
+      })
+      .catch((e: unknown) => {
+        this.client = undefined; // retry next time
+        throw e;
+      });
     return this.client;
   }
 

@@ -221,6 +221,9 @@ importers:
       '@hiero-ledger/sdk':
         specifier: 2.79.0
         version: 2.79.0(bn.js@5.2.1)(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(supports-color@8.1.1)
+      '@mlinzi/ens':
+        specifier: workspace:*
+        version: link:../../packages/ens
       '@mlinzi/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
@@ -313,6 +316,9 @@ importers:
       '@mlinzi/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@mlinzi/ens':
+        specifier: workspace:*
+        version: link:../../packages/ens
       '@mlinzi/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
@@ -337,6 +343,9 @@ importers:
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
+      viem:
+        specifier: ^2.58.10
+        version: 2.58.10(typescript@6.0.3)(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -359,6 +368,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.17.0
         version: 1.17.0(zod@4.6.7)
+      '@mlinzi/ens':
+        specifier: workspace:*
+        version: link:../../packages/ens
       '@mlinzi/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
@@ -392,6 +404,9 @@ importers:
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
+      viem:
+        specifier: ^2.58.10
+        version: 2.58.10(typescript@6.0.3)(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7

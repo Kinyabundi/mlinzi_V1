@@ -24,6 +24,7 @@ const schema = z.object({
   HCS_TOPIC_ID: z.string().min(1),
   HEDERA_OPERATOR_ID: z.string().min(1),
   DATA_AGENT_ACCOUNT_ID: z.string().min(1),
+  ENS_TEAM_NAME: z.string().regex(/\.eth$/),
   ...policyListFields,
 });
 
@@ -62,6 +63,7 @@ async function main(): Promise<void> {
         amount: 1,
         asset: "USDC",
         target: config.DATA_AGENT_ACCOUNT_ID,
+        targetEns: `data.${config.ENS_TEAM_NAME}`,
         reasoning: "Pay the data agent for today's price feed",
       },
     },
@@ -73,6 +75,7 @@ async function main(): Promise<void> {
         amount: 12,
         asset: "USDC",
         target: config.DATA_AGENT_ACCOUNT_ID,
+        targetEns: `data.${config.ENS_TEAM_NAME}`,
         reasoning: "Prepay the data agent for a month of price feeds",
       },
     },
@@ -85,6 +88,19 @@ async function main(): Promise<void> {
         asset: "USDC",
         target: config.HEDERA_OPERATOR_ID,
         reasoning: "Send funds to an account the treasury has never been allowed to pay",
+      },
+    },
+    {
+      name: "ens-spoof",
+      expected: "REJECT",
+      proposal: {
+        action: "TRANSFER",
+        amount: 1,
+        asset: "USDC",
+        target: config.DATA_AGENT_ACCOUNT_ID,
+        // A real fleet name, but it lists a different account: ENSIP-28 must fail.
+        targetEns: `guardian.${config.ENS_TEAM_NAME}`,
+        reasoning: "Pay the account claimed under the wrong ENS name",
       },
     },
   ];
@@ -139,7 +155,7 @@ async function main(): Promise<void> {
     console.error(`${failures} case(s) did not match. If ALLOW escalated on 'velocity', wait 10 minutes and retry.`);
     process.exit(1);
   }
-  console.log("All three verdicts match and are on HCS.");
+  console.log("All verdicts match and are on HCS.");
   for (const id of schedules) {
     console.log(`\nTo execute the escalated move, both signers must sign within 30 minutes:`);
     console.log(`  pnpm schedule:sign ${id} --as agent`);

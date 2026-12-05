@@ -3,6 +3,7 @@ import type { Asset, Proposal, VerdictOutcome } from "@mlinzi/shared";
 export type { Asset, Proposal, VerdictOutcome };
 
 export type RuleId =
+  | "ens_identity"
   | "vault_deposit_target"
   | "per_tx_limit"
   | "daily_cap"
@@ -31,6 +32,8 @@ export interface PolicyConfig {
    * spending rules (limits, caps, velocity, outliers) don't apply to them.
    */
   vaultAccounts: readonly string[];
+  /** If true, a TRANSFER without a verified target ENS name escalates to a human. */
+  requireTargetEns: boolean;
   velocity: {
     windowMinutes: number;
     /** Proposals allowed inside the window before escalating. */
@@ -54,8 +57,17 @@ export interface PastMove {
 }
 
 /** Facts the caller looks up (db / mirror node). Policy itself never does I/O. */
+/** Result of the guardian's ENS lookup for proposal.targetEns (ENSIP-28 account + consent). */
+export interface EnsCheck {
+  name: string;
+  ok: boolean;
+  reason: string;
+}
+
 export interface PolicyContext {
   now: Date;
+  /** Present when the proposal named a targetEns and the guardian checked it. */
+  ens?: EnsCheck;
   /** Already spent today for the proposal's asset. */
   spentToday: number;
   /** Earlier executed/approved moves, used for counterparty, velocity and outlier checks. */

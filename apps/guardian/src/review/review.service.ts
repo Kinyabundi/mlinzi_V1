@@ -1,10 +1,13 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Prisma, type PrismaClient } from "@mlinzi/db";
+import type { PublicClient } from "viem";
+import { verifyAgentAccount } from "@mlinzi/ens";
 import { buildLogEntry, logDecision, type HederaClient } from "@mlinzi/hedera";
-import { evaluatePolicy, type PastMove, type PolicyConfig, type PolicyContext, type RuleResult } from "@mlinzi/policy";
+import { getAccountEvmAddress } from "@mlinzi/hedera/mirror";
+import { evaluatePolicy, type EnsCheck, type PastMove, type PolicyConfig, type PolicyContext, type RuleResult } from "@mlinzi/policy";
 import type { GuardianConfig, Proposal, VerdictOutcome } from "@mlinzi/shared";
 import { GUARDIAN_CONFIG } from "../config/config.module";
-import { DB, HEDERA_CLIENT } from "../infra/infra.module";
+import { DB, ENS_CLIENT, HEDERA_CLIENT } from "../infra/infra.module";
 
 export const POLICY_CONFIG = Symbol("POLICY_CONFIG");
 
@@ -39,11 +42,12 @@ export class ReviewService {
     @Inject(HEDERA_CLIENT) private readonly hedera: HederaClient,
     @Inject(GUARDIAN_CONFIG) private readonly config: GuardianConfig,
     @Inject(POLICY_CONFIG) private readonly policy: PolicyConfig,
+    @Inject(ENS_CLIENT) private readonly ens: PublicClient,
   ) {}
 
   async review(proposal: Proposal, a2aTaskId: string, now: Date = new Date()): Promise<ReviewResult> {
-    // TODO(day 3): ENS check — REJECT if targetEns doesn't resolve to proposal.target.
     const context = await this.buildContext(proposal, now);
+    if (proposal.targetEns) context.ens = await this.checkEns(proposal.targetEns, proposal.target, now);
     const decision = evaluatePolicy(proposal, this.policy, context);
 
     const record = await this.db.proposal.create({
@@ -116,6 +120,25 @@ export class ReviewService {
       buildLogEntry("STATE_CHANGE", SERVICE, { event: "invalid_proposal", a2aTaskId, issues }),
     );
     return logged.sequenceNumber;
+  }
+
+  /**
+   * ENS identity of the target (a fact for the policy, not a verdict): the name
+   * must list the target's Hedera EVM address under ENSIP-28 with a valid
+   * consent signed by that account. Lookups that fail count as unverified.
+   */
+  async checkEns(name: string, targetAccountId: string, now: Date): Promise<EnsCheck> {
+    try {
+      const evm = await getAccountEvmAddress(this.config.HEDERA_MIRROR_NODE_URL, targetAccountId);
+      if (!evm) return { name, ok: false, reason: `${targetAccountId} has no EVM address to match` };
+      const result = await verifyAgentAccount(this.ens, name, evm as `0x${string}`, now);
+      return result.ok
+        ? { name, ok: true, reason: `lists ${targetAccountId} (${evm}) with a valid signed consent` }
+        : { name, ok: false, reason: result.reason };
+    } catch (e) {
+      this.logger.warn(`ENS check for ${name} failed: ${e instanceof Error ? e.message : "unknown error"}`);
+      return { name, ok: false, reason: "ENS lookup failed" };
+    }
   }
 
   private async buildContext(proposal: Proposal, now: Date): Promise<PolicyContext> {
