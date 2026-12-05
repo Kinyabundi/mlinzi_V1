@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { hashscanTransactionUrl } from "@mlinzi/hedera/mirror";
 import { SCENARIO_IDS, SCENARIOS, type ScenarioId } from "@/lib/scenarios";
 
 const TOKEN_KEY = "mlinzi.runToken";
@@ -43,6 +42,10 @@ const OUTCOME_TONE: Record<string, string> = {
   ESCALATE: "border-escalate bg-escalate-soft text-escalate",
   REJECT: "border-reject bg-reject-soft text-reject",
 };
+
+/** "0.0.1@1700000000.123" → HashScan URL. (Inlined: shared packages pull in Node-only config code.) */
+const hashscanTransactionUrl = (txId: string) =>
+  `https://hashscan.io/testnet/transaction/${txId.replace(/@(\d+)\.(\d+)$/, "-$1-$2")}`;
 
 /** Only links to HashScan are rendered; report contents are untrusted. */
 const safeLink = (u: string | null | undefined) => (u && u.startsWith("https://hashscan.io/") ? u : null);
