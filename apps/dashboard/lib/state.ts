@@ -1,0 +1,104 @@
+import {
+  DEFAULT_SCHEDULE_LIFETIME_SECONDS,
+  getAccountBalances,
+  getSchedule,
+  getTokenDecimals,
+  getTopicLog,
+  scheduleStatus,
+  timestampToMs,
+} from "@mlinzi/hedera/mirror";
+import type { DashboardConfig } from "./config";
+import { groupDecisions, summarize, type Decision, type Stats } from "./decisions";
+
+export interface AccountView {
+  role: "treasury" | "vault" | "vendor" | "approver" | "guardian";
+  label: string;
+  accountId: string;
+  keys: string;
+  hbar: number;
+  usdc: number;
+}
+
+export interface PendingApproval {
+  proposalKey: string;
+  scheduleId: string;
+  amount: number;
+  asset: string;
+  target: string;
+  reasoning: string;
+  rules: Decision["rules"];
+  from: string;
+  agentCosigned: boolean;
+  signatures: number;
+  expiresAt: string;
+}
+
+export interface DashboardState {
+  generatedAt: string;
+  network: "testnet";
+  topicId: string;
+  accounts: AccountView[];
+  stats: Stats;
+  pending: PendingApproval[];
+  decisions: Decision[];
+}
+
+const LOG_LIMIT = 100;
+
+export async function buildState(config: DashboardConfig, now: Date = new Date()): Promise<DashboardState> {
+  const mirror = config.HEDERA_MIRROR_NODE_URL;
+  const [log, decimals] = await Promise.all([
+    getTopicLog(mirror, config.HCS_TOPIC_ID, LOG_LIMIT),
+    getTokenDecimals(mirror, config.USDC_TOKEN_ID),
+  ]);
+  const decisions = groupDecisions(
+    log.map((m) => ({ seq: m.sequenceNumber, consensusTimestamp: m.consensusTimestamp, entry: m.entry })),
+  );
+
+  const accountSpecs: Omit<AccountView, "hbar" | "usdc">[] = [
+    { role: "treasury", label: "Treasury hot account", accountId: config.TREASURY_HOT_ACCOUNT_ID, keys: "agent key — small balance, everyday spending" },
+    { role: "vault", label: "Vault", accountId: config.VAULT_ACCOUNT_ID, keys: "2-of-2: agent + human approver" },
+    { role: "vendor", label: "Data agent (vendor)", accountId: config.DATA_AGENT_ACCOUNT_ID, keys: "allowlisted counterparty" },
+    { role: "approver", label: "Human approver", accountId: config.APPROVER_ACCOUNT_ID, keys: "HashPack wallet — co-signs escalations" },
+    { role: "guardian", label: "Guardian", accountId: config.GUARDIAN_ACCOUNT_ID, keys: "writes the HCS log; holds no treasury key" },
+  ];
+  const accounts = await Promise.all(
+    accountSpecs.map(async (spec) => {
+      const b = await getAccountBalances(mirror, spec.accountId);
+      return { ...spec, hbar: b.hbarTinybars / 1e8, usdc: (b.tokens[config.USDC_TOKEN_ID] ?? 0) / 10 ** decimals };
+    }),
+  );
+
+  // Confirm each pending approval against the schedule itself (the log can lag the poller).
+  const pending: PendingApproval[] = [];
+  for (const d of decisions) {
+    if (d.approval?.status !== "PENDING" || !d.proposal) continue;
+    const info = await getSchedule(mirror, d.approval.scheduleId);
+    if (info && scheduleStatus(info, now) !== "PENDING") continue;
+    const created = info ? timestampToMs(info.consensus_timestamp) : Date.parse(d.approval.requestedAt);
+    const expires = info?.expiration_time ? timestampToMs(info.expiration_time) : created + DEFAULT_SCHEDULE_LIFETIME_SECONDS * 1000;
+    pending.push({
+      proposalKey: d.key,
+      scheduleId: d.approval.scheduleId,
+      amount: d.proposal.amount,
+      asset: d.proposal.asset,
+      target: d.proposal.target,
+      reasoning: d.proposal.reasoning,
+      rules: d.rules,
+      from: config.VAULT_ACCOUNT_ID,
+      agentCosigned: d.approval.agentCosigned,
+      signatures: info?.signatures.length ?? 0,
+      expiresAt: new Date(expires).toISOString(),
+    });
+  }
+
+  return {
+    generatedAt: now.toISOString(),
+    network: "testnet",
+    topicId: config.HCS_TOPIC_ID,
+    accounts,
+    stats: { ...summarize(decisions), pending: pending.length },
+    pending,
+    decisions,
+  };
+}

@@ -1,0 +1,350 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { Decision, Outcome, Step } from "@/lib/decisions";
+import type { AccountView, DashboardState, PendingApproval } from "@/lib/state";
+
+const HASHSCAN = "https://hashscan.io/testnet";
+const POLL_MS = 5_000;
+
+const fmt = (n: number, max = 2) => n.toLocaleString("en-US", { maximumFractionDigits: max });
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
+
+function useLiveState(initial: DashboardState) {
+  const [state, setState] = useState(initial);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      try {
+        const res = await fetch("/api/state", { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const next = (await res.json()) as DashboardState;
+        if (alive) {
+          setState(next);
+          setError(false);
+        }
+      } catch {
+        if (alive) setError(true);
+      }
+    };
+    const id = setInterval(tick, POLL_MS);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+  return { state, error };
+}
+
+function useNow(ms = 1000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(id);
+  }, [ms]);
+  return now;
+}
+
+export function Dashboard({ initial }: { initial: DashboardState }) {
+  const { state, error } = useLiveState(initial);
+  const names = useMemo(() => new Map(state.accounts.map((a) => [a.accountId, a.label])), [state.accounts]);
+
+  return (
+    <main className="mx-auto max-w-[1240px] px-4 pb-24 sm:px-8">
+      <Header topicId={state.topicId} updated={state.generatedAt} error={error} />
+      <Stats state={state} />
+      {state.pending.length > 0 && <Pending items={state.pending} names={names} />}
+      <Accounts accounts={state.accounts} />
+      <Log decisions={state.decisions} names={names} />
+      <footer className="mt-16 border-t border-line pt-6 text-sm text-muted">
+        Read-only. Everything on this page comes from the public Hedera testnet mirror node — HCS topic{" "}
+        <a className="underline" href={`${HASHSCAN}/topic/${state.topicId}`} target="_blank" rel="noreferrer">
+          {state.topicId}
+        </a>
+        . No keys live here.
+      </footer>
+    </main>
+  );
+}
+
+function Header({ topicId, updated, error }: { topicId: string; updated: string; error: boolean }) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line py-8">
+      <div className="min-w-0">
+        <div className="flex items-center gap-3">
+          <ShieldMark />
+          <h1 className="text-[40px] font-semibold leading-none tracking-tight text-balance">Mlinzi</h1>
+        </div>
+        <p className="mt-3 max-w-[60ch] text-[17px] text-muted">
+          An AI agent runs the treasury. It can only <em>propose</em>. A guardian applies fixed policy — allow, escalate
+          to a human, or reject — and every decision is written to Hedera Consensus Service.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="rounded-full border border-line bg-card px-3 py-1">Hedera testnet</span>
+        <a
+          className="rounded-full border border-line bg-card px-3 py-1 font-mono hover:border-ink"
+          href={`${HASHSCAN}/topic/${topicId}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          HCS {topicId} ↗
+        </a>
+        <span className="flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1">
+          <span className={`pulse-dot h-2 w-2 rounded-full ${error ? "bg-reject" : "bg-allow"}`} />
+          {error ? "reconnecting…" : `live · ${timeOf(updated)}`}
+        </span>
+      </div>
+    </header>
+  );
+}
+
+function ShieldMark() {
+  return (
+    <svg width="34" height="38" viewBox="0 0 34 38" aria-hidden="true">
+      <path d="M17 1 32 6v11c0 10-6.5 16.5-15 20C8.5 33.5 2 27 2 17V6z" fill="var(--color-brand)" />
+      <path d="m10 19 5 5 9-10" fill="none" stroke="var(--color-paper)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Stats({ state }: { state: DashboardState }) {
+  const s = state.stats;
+  const items = [
+    { label: "Allowed", value: s.allowed, tone: "text-allow" },
+    { label: "Escalated to a human", value: s.escalated, tone: "text-escalate" },
+    { label: "Rejected", value: s.rejected, tone: "text-reject" },
+    { label: "Awaiting co-sign", value: s.pending, tone: s.pending ? "text-escalate" : "text-ink" },
+    { label: "USDC actually moved", value: fmt(s.movedUsdc), tone: "text-ink" },
+  ];
+  return (
+    <section className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-5 mt-8">
+      {items.map((i) => (
+        <div key={i.label} className="bg-card px-5 py-4">
+          <div className={`text-[32px] font-semibold leading-none tabular-nums ${i.tone}`}>{i.value}</div>
+          <div className="mt-2 text-[13px] text-muted">{i.label}</div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Pending({ items, names }: { items: PendingApproval[]; names: Map<string, string> }) {
+  const now = useNow();
+  return (
+    <section className="mt-10">
+      <SectionTitle title="Waiting for a human" note="Escalated moves pay out of the 2-of-2 vault only when the approver signs." />
+      <div className="mt-4 grid gap-4">
+        {items.map((p) => {
+          const left = Math.max(0, Date.parse(p.expiresAt) - now);
+          const mins = Math.floor(left / 60000);
+          const secs = Math.floor((left % 60000) / 1000);
+          return (
+            <article key={p.scheduleId} className="rounded-xl border-2 border-escalate bg-escalate-soft p-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-escalate">ESCALATED · schedule {p.scheduleId}</div>
+                  <div className="mt-1 text-[24px] font-semibold leading-tight">
+                    {fmt(p.amount, 6)} {p.asset} → {names.get(p.target) ?? p.target}
+                  </div>
+                  <p className="mt-2 max-w-[70ch] text-[15px]">“{p.reasoning}”</p>
+                  <Rules rules={p.rules} />
+                </div>
+                <div className="text-right">
+                  <div className="font-mono text-[32px] font-semibold tabular-nums leading-none whitespace-nowrap">
+                    {mins}:{String(secs).padStart(2, "0")}
+                  </div>
+                  <div className="text-[13px] text-muted">left to approve</div>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+                <Sig done={p.agentCosigned} label="Treasury agent" />
+                <Sig done={false} label="Human approver" />
+                <a className="underline" href={`${HASHSCAN}/schedule/${p.scheduleId}`} target="_blank" rel="noreferrer">
+                  schedule on HashScan ↗
+                </a>
+              </div>
+              <ApproveFallback scheduleId={p.scheduleId} />
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Sig({ done, label }: { done: boolean; label: string }) {
+  return (
+    <span className={`rounded-full border px-3 py-1 ${done ? "border-allow text-allow" : "border-line bg-card text-muted"}`}>
+      {done ? "✓ signed" : "○ waiting"} · {label}
+    </span>
+  );
+}
+
+function ApproveFallback({ scheduleId }: { scheduleId: string }) {
+  const cmd = `pnpm schedule:sign ${scheduleId} --as approver`;
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-card p-3">
+      <button
+        type="button"
+        disabled
+        title="Wallet signing arrives with WalletConnect"
+        className="min-h-11 rounded-lg bg-ink px-4 text-[15px] font-medium text-paper opacity-50"
+      >
+        Approve in HashPack
+      </button>
+      <code className="min-w-0 flex-1 overflow-x-auto px-2 font-mono text-[13px]">{cmd}</code>
+      <button
+        type="button"
+        className="min-h-11 rounded-lg border border-line px-3 text-sm hover:border-ink"
+        onClick={() => {
+          navigator.clipboard.writeText(cmd).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          );
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  );
+}
+
+const ROLE_ACCENT: Record<AccountView["role"], string> = {
+  treasury: "border-t-ink",
+  vault: "border-t-brand",
+  vendor: "border-t-line",
+  approver: "border-t-escalate",
+  guardian: "border-t-line",
+};
+
+function Accounts({ accounts }: { accounts: AccountView[] }) {
+  return (
+    <section className="mt-10">
+      <SectionTitle title="Accounts" note="Who holds which keys is the whole point: the agent alone can never empty the vault." />
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {accounts.map((a) => (
+          <a
+            key={a.accountId}
+            href={`${HASHSCAN}/account/${a.accountId}`}
+            target="_blank"
+            rel="noreferrer"
+            className={`block rounded-xl border border-line border-t-4 bg-card p-4 hover:border-ink ${ROLE_ACCENT[a.role]}`}
+          >
+            <div className="text-[15px] font-semibold">{a.label}</div>
+            <div className="font-mono text-[13px] text-muted">{a.accountId} ↗</div>
+            <div className="mt-3 text-[24px] font-semibold tabular-nums leading-none">
+              {fmt(a.usdc)} <span className="text-[15px] font-medium text-muted">USDC</span>
+            </div>
+            <div className="mt-1 text-[13px] tabular-nums text-muted">{fmt(a.hbar)} HBAR</div>
+            <div className="mt-3 text-[13px] text-muted">{a.keys}</div>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const STAMP: Record<Outcome, { label: string; cls: string }> = {
+  ALLOW: { label: "ALLOW", cls: "border-allow text-allow bg-allow-soft" },
+  ESCALATE: { label: "ESCALATE", cls: "border-escalate text-escalate bg-escalate-soft" },
+  REJECT: { label: "REJECT", cls: "border-reject text-reject bg-reject-soft" },
+  INVALID: { label: "INVALID", cls: "border-reject text-reject bg-reject-soft" },
+};
+
+const TONE_DOT: Record<Step["tone"], string> = {
+  neutral: "bg-muted",
+  ok: "bg-allow",
+  wait: "bg-escalate",
+  fail: "bg-reject",
+};
+
+function Log({ decisions, names }: { decisions: Decision[]; names: Map<string, string> }) {
+  return (
+    <section className="mt-10">
+      <SectionTitle title="Decision log" note="Each step is an HCS message; click its number to see it on HashScan." />
+      {decisions.length === 0 && (
+        <p className="mt-4 rounded-xl border border-dashed border-line p-8 text-center text-muted">
+          No decisions yet. Trigger the treasury agent with <code className="font-mono">POST /run</code>.
+        </p>
+      )}
+      <ol className="mt-4 grid gap-4">
+        {decisions.map((d) => (
+          <li key={d.key} className="rounded-xl border border-line bg-card p-5">
+            <div className="flex flex-wrap items-start gap-4">
+              {d.outcome && (
+                <span className={`-rotate-2 rounded-md border-2 px-3 py-1 font-mono text-[13px] font-bold tracking-wide ${STAMP[d.outcome].cls}`}>
+                  {STAMP[d.outcome].label}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-[18px] font-semibold leading-snug">
+                  {d.proposal ? (
+                    <>
+                      {d.proposal.action === "VAULT_DEPOSIT" ? "Deposit" : "Pay"} {fmt(d.proposal.amount, 6)} {d.proposal.asset} →{" "}
+                      {names.get(d.proposal.target) ?? <span className="font-mono">{d.proposal.target}</span>}
+                    </>
+                  ) : (
+                    "Malformed proposal"
+                  )}
+                </div>
+                <div className="text-[13px] text-muted">
+                  {dayOf(d.at)} {timeOf(d.at)}
+                  {d.movedTxId && (
+                    <>
+                      {" · "}
+                      <a className="underline" href={`${HASHSCAN}/transaction/${d.movedTxId}`} target="_blank" rel="noreferrer">
+                        funds moved ↗
+                      </a>
+                    </>
+                  )}
+                </div>
+                {d.proposal?.reasoning && <p className="mt-3 max-w-[75ch] text-[15px]">“{d.proposal.reasoning}”</p>}
+                <Rules rules={d.rules} />
+              </div>
+            </div>
+            <ol className="mt-4 grid gap-1 border-t border-line pt-3">
+              {d.steps.map((s) => (
+                <li key={s.seq} className="flex items-baseline gap-3 text-[14px]">
+                  <span className={`h-2 w-2 shrink-0 translate-y-[-1px] rounded-full ${TONE_DOT[s.tone]}`} />
+                  <a className="w-12 shrink-0 font-mono text-muted underline-offset-2 hover:underline" href={s.link} target="_blank" rel="noreferrer">
+                    #{s.seq}
+                  </a>
+                  <span className="min-w-0 flex-1">{s.label}</span>
+                  <span className="hidden shrink-0 text-[13px] text-muted sm:inline">
+                    {s.service} · {timeOf(s.at)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Rules({ rules }: { rules: Decision["rules"] }) {
+  if (rules.length === 0) return null;
+  return (
+    <ul className="mt-3 flex flex-wrap gap-2">
+      {rules.map((r) => (
+        <li key={r.rule + r.reason} className="rounded-md border border-line bg-paper px-2 py-1 text-[13px]">
+          <span className="font-mono font-medium">{r.rule}</span> <span className="text-muted">— {r.reason}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SectionTitle({ title, note }: { title: string; note: string }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h2 className="text-[22px] font-semibold tracking-tight">{title}</h2>
+      <p className="text-[13px] text-muted">{note}</p>
+    </div>
+  );
+}

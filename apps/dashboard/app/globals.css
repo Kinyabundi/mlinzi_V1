@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --color-paper: #f4f2ec;
+  --color-card: #ffffff;
+  --color-ink: #17150f;
+  --color-muted: #6b675d;
+  --color-line: #dedad0;
+  --color-allow: #0f7a4a;
+  --color-allow-soft: #e3f3ea;
+  --color-escalate: #a85a05;
+  --color-escalate-soft: #fbeedb;
+  --color-reject: #b42318;
+  --color-reject-soft: #fbe6e3;
+  --color-brand: #12372a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #12130f;
+    --color-card: #1b1c17;
+    --color-ink: #ecebe4;
+    --color-muted: #a19d91;
+    --color-line: #2f3029;
+    --color-allow: #4cc38a;
+    --color-allow-soft: #15291f;
+    --color-escalate: #f0a43a;
+    --color-escalate-soft: #2e2313;
+    --color-reject: #f07b6c;
+    --color-reject-soft: #321a17;
+    --color-brand: #9fd9b9;
+  }
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-dot { animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+}
