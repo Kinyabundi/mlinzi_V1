@@ -8,12 +8,14 @@ import { useWallet, WalletButton, WalletProvider } from "./wallet";
 
 const HASHSCAN = "https://hashscan.io/testnet";
 const POLL_MS = 5_000;
+/** While a run is in progress, poll faster so the conversation appears as it happens. */
+const FAST_POLL_MS = 2_000;
 
 const fmt = (n: number, max = 2) => n.toLocaleString("en-US", { maximumFractionDigits: max });
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
 
-function useLiveState(initial: DashboardState) {
+function useLiveState(initial: DashboardState, fast: boolean) {
   const [state, setState] = useState(initial);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -31,12 +33,12 @@ function useLiveState(initial: DashboardState) {
         if (alive) setError(true);
       }
     };
-    const id = setInterval(tick, POLL_MS);
+    const id = setInterval(tick, fast ? FAST_POLL_MS : POLL_MS);
     return () => {
       alive = false;
       clearInterval(id);
     };
-  }, []);
+  }, [fast]);
   return { state, error };
 }
 
@@ -66,7 +68,8 @@ export function Dashboard({
 }
 
 function DashboardBody({ initial, walletEnabled }: { initial: DashboardState; walletEnabled: boolean }) {
-  const { state, error } = useLiveState(initial);
+  const [running, setRunning] = useState(false);
+  const { state, error } = useLiveState(initial, running);
   const names = useMemo(() => new Map(state.accounts.map((a) => [a.accountId, a.ens?.name ?? a.label])), [state.accounts]);
 
   return (
@@ -74,7 +77,7 @@ function DashboardBody({ initial, walletEnabled }: { initial: DashboardState; wa
       <Header topicId={state.topicId} updated={state.generatedAt} error={error} walletEnabled={walletEnabled} />
       <Stats state={state} />
       {state.pending.length > 0 && <Pending items={state.pending} names={names} />}
-      <RunPanel />
+      <RunPanel feed={state.feed} accounts={state.accounts} onRunningChange={setRunning} />
       <Accounts accounts={state.accounts} />
       <Purchases items={state.purchases} totalHbar={state.stats.x402Hbar} />
       <Log decisions={state.decisions} names={names} />

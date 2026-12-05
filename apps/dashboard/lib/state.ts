@@ -10,6 +10,7 @@ import {
 import { createPublicClient, http, type Hex, type PublicClient } from "viem";
 import { sepolia } from "viem/chains";
 import { verifyAgentAccount } from "@mlinzi/ens";
+import { toFeed, type FeedMessage } from "./feed";
 import { getAccountEvmAddress } from "@mlinzi/hedera/mirror";
 import type { DashboardConfig } from "./config";
 import { collectPurchases, groupDecisions, summarize, type Decision, type Purchase, type Stats } from "./decisions";
@@ -48,6 +49,8 @@ export interface DashboardState {
   pending: PendingApproval[];
   decisions: Decision[];
   purchases: Purchase[];
+  /** Recent HCS entries as agent-to-agent messages, oldest first. */
+  feed: FeedMessage[];
 }
 
 const LOG_LIMIT = 100;
@@ -86,6 +89,7 @@ export async function buildState(config: DashboardConfig, now: Date = new Date()
   const items = log.map((m) => ({ seq: m.sequenceNumber, consensusTimestamp: m.consensusTimestamp, entry: m.entry }));
   const decisions = groupDecisions(items);
   const purchases = collectPurchases(items);
+  const feed = toFeed(items);
 
   const accountSpecs: Omit<AccountView, "hbar" | "usdc">[] = [
     { role: "treasury", label: "Treasury hot account", accountId: config.TREASURY_HOT_ACCOUNT_ID, keys: "agent key — small balance, everyday spending" },
@@ -140,5 +144,6 @@ export async function buildState(config: DashboardConfig, now: Date = new Date()
     pending,
     decisions,
     purchases: purchases.slice(0, 8),
+    feed,
   };
 }
