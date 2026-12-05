@@ -9,3 +9,7 @@ allowBuilds:
   esbuild: true
   prisma: true
   protobufjs: false
+overrides:
+  # hedera-agent-kit pins @langchain/core 1.1.24, but its own @langchain/langgraph
+  # needs >=1.1.48 (crashes at load otherwise). We use Agent Kit without LangChain.
+  "@langchain/core": "^1.1.48"
