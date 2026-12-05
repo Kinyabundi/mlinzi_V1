@@ -399,6 +399,9 @@ importers:
       '@mlinzi/shared':
         specifier: workspace:*
         version: link:../packages/shared
+      viem:
+        specifier: ^2.58.10
+        version: 2.58.10(typescript@6.0.3)(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
