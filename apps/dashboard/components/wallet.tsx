@@ -109,11 +109,27 @@ export function WalletProvider({
       setBusy(true);
       setError(null);
       try {
-        const { ScheduleSignTransaction, ScheduleId } = await import("@hiero-ledger/sdk");
-        const tx = await new ScheduleSignTransaction().setScheduleId(ScheduleId.fromString(scheduleId)).freezeWithSigner(signer);
+        const { AccountId, Client, ScheduleSignTransaction, ScheduleId, TransactionId } = await import("@hiero-ledger/sdk");
+        // The WalletConnect signer doesn't populate node IDs, so freeze ourselves:
+        // payer = the approver, nodes = a few from the SDK's built-in testnet list.
+        const testnet = Client.forTestnet();
+        const nodes = Object.values(testnet.network)
+          .map((n) => (typeof n === "string" ? AccountId.fromString(n) : n))
+          .slice(0, 5);
+        testnet.close();
+        const tx = new ScheduleSignTransaction()
+          .setScheduleId(ScheduleId.fromString(scheduleId))
+          .setTransactionId(TransactionId.generate(AccountId.fromString(accountId)))
+          .setNodeAccountIds(nodes)
+          .freeze();
         const response = await tx.executeWithSigner(signer);
-        const receipt = await response.getReceiptWithSigner(signer);
-        return receipt.status.toString();
+        // Receipt queries through the wallet aren't supported by every wallet; the
+        // guardian's poller confirms execution from the mirror node either way.
+        try {
+          return (await response.getReceiptWithSigner(signer)).status.toString();
+        } catch {
+          return "SUBMITTED";
+        }
       } catch (e) {
         setError(message(e));
         throw e;

@@ -214,7 +214,7 @@ function Sig({ done, label }: { done: boolean; label: string }) {
 function ApproveButton({ scheduleId }: { scheduleId: string }) {
   const w = useWallet();
   const [result, setResult] = useState<string | null>(null);
-  const disabled = !w.ready || !w.accountId || !w.isApprover || w.busy || result === "SUCCESS";
+  const disabled = !w.ready || !w.accountId || !w.isApprover || w.busy || result === "SUCCESS" || result === "SUBMITTED";
   const hint = !w.ready
     ? "Wallet loading"
     : !w.accountId
@@ -233,10 +233,10 @@ function ApproveButton({ scheduleId }: { scheduleId: string }) {
         }}
         className="min-h-11 rounded-lg bg-ink px-5 text-[15px] font-semibold text-paper disabled:opacity-40"
       >
-        {w.busy ? "Check HashPack…" : result === "SUCCESS" ? "Approved ✓" : "Approve in HashPack"}
+        {w.busy ? "Check HashPack…" : result === "SUCCESS" || result === "SUBMITTED" ? "Approved ✓" : "Approve in HashPack"}
       </button>
       <span className="text-[13px] text-muted">
-        {result === "SUCCESS" ? "Signed. The guardian will confirm execution in a few seconds." : (w.error ?? hint ?? "")}
+        {result === "SUCCESS" || result === "SUBMITTED" ? "Signed. The guardian will confirm execution in a few seconds." : (w.error ?? hint ?? "")}
       </span>
     </div>
   );
