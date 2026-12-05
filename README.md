@@ -104,6 +104,13 @@ locally, or project env vars when deployed): `HEDERA_NETWORK`,
 `TREASURY_HOT_ACCOUNT_ID`, `VAULT_ACCOUNT_ID`, `DATA_AGENT_ACCOUNT_ID`,
 `GUARDIAN_ACCOUNT_ID`, `APPROVER_ACCOUNT_ID`.
 
+**Run the agent** panel: preset scenarios (routine, small invoice → ALLOW,
+large invoice → ESCALATE, double charge → Claude declines) start one real
+cycle. The dashboard finds the treasury agent through ENS
+(`agent-endpoint[web]` on `treasury.<team>`) and passes through the
+`RUN_TOKEN` typed into the page; it never stores the token, and only fixed
+scenario text is sent, never free-form prompts.
+
 ## Deploy
 
 | Part | Host | Config |

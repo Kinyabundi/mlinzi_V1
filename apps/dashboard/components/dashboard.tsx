@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Decision, Outcome, Purchase, Step } from "@/lib/decisions";
 import type { AccountView, DashboardState, PendingApproval } from "@/lib/state";
+import { RunPanel } from "./run-panel";
 import { useWallet, WalletButton, WalletProvider } from "./wallet";
 
 const HASHSCAN = "https://hashscan.io/testnet";
@@ -73,11 +74,12 @@ function DashboardBody({ initial, walletEnabled }: { initial: DashboardState; wa
       <Header topicId={state.topicId} updated={state.generatedAt} error={error} walletEnabled={walletEnabled} />
       <Stats state={state} />
       {state.pending.length > 0 && <Pending items={state.pending} names={names} />}
+      <RunPanel />
       <Accounts accounts={state.accounts} />
       <Purchases items={state.purchases} totalHbar={state.stats.x402Hbar} />
       <Log decisions={state.decisions} names={names} />
       <footer className="mt-16 border-t border-line pt-6 text-sm text-muted">
-        Read-only. Everything on this page comes from the public Hedera testnet mirror node — HCS topic{" "}
+        Read-only, apart from starting agent runs with a token. Everything shown comes from the public Hedera testnet mirror node — HCS topic{" "}
         <a className="underline" href={`${HASHSCAN}/topic/${state.topicId}`} target="_blank" rel="noreferrer">
           {state.topicId}
         </a>
