@@ -4,7 +4,16 @@ import type { ProposalAgent, ProposalOutcome } from "../agent/proposal-agent.ser
 import type { ExecutorService } from "../executor/executor.service";
 import type { GuardianClient, GuardianReply } from "../guardian-client/guardian-client.service";
 import type { PricePurchaseService } from "../market/price-purchase.service";
+import type { HederaClient } from "@mlinzi/hedera";
 import { RunService } from "./run.service";
+
+const logDecision = jest.fn().mockResolvedValue({ sequenceNumber: 1 });
+jest.mock("@mlinzi/hedera", () => ({
+  ...jest.requireActual<object>("@mlinzi/hedera"),
+  logDecision: (...args: unknown[]) => logDecision(...args),
+}));
+
+const loggedEvents = () => logDecision.mock.calls.map((c) => (c[2] as { data: { event: string } }).data.event);
 
 const PROPOSAL = { action: "TRANSFER" as const, amount: 1, asset: "USDC" as const, target: "0.0.5001", reasoning: "invoice" };
 
@@ -22,6 +31,8 @@ const verdict = (outcome: GuardianVerdict["outcome"]): GuardianVerdict => ({
   },
 });
 
+beforeEach(() => logDecision.mockClear());
+
 function setup(outcome: ProposalOutcome, reply?: Partial<GuardianReply>) {
   const observation = { observe: jest.fn().mockResolvedValue({ at: new Date(), accounts: [], summaries: [] }) };
   const agent = { decide: jest.fn().mockResolvedValue(outcome) };
@@ -36,7 +47,8 @@ function setup(outcome: ProposalOutcome, reply?: Partial<GuardianReply>) {
     guardian as unknown as GuardianClient,
     executor as unknown as ExecutorService,
     market as unknown as PricePurchaseService,
-    { AGENT_INTERVAL_MINUTES: 0 } as TreasuryAgentConfig,
+    { AGENT_INTERVAL_MINUTES: 0, HCS_TOPIC_ID: "0.0.7" } as TreasuryAgentConfig,
+    {} as HederaClient,
   );
   return { runs, guardian, executor };
 }
@@ -56,6 +68,13 @@ describe("RunService", () => {
     expect(guardian.review).not.toHaveBeenCalled();
     expect(executor.act).not.toHaveBeenCalled();
     expect(report.agent.decision).toBe("NO_ACTION");
+    expect(loggedEvents()).toEqual(["run_started", "agent_decision"]);
+  });
+
+  it("still returns the report when HCS logging fails", async () => {
+    logDecision.mockRejectedValueOnce(new Error("hcs down"));
+    const { runs } = setup({ kind: "no_action", reasoning: "nothing to do" });
+    await expect(runs.runOnce()).resolves.toMatchObject({ agent: { decision: "NO_ACTION" } });
   });
 
   it("never moves funds without a verdict", async () => {

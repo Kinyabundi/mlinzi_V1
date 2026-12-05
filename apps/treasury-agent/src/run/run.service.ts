@@ -1,11 +1,17 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { buildLogEntry, logDecision, type HederaClient } from "@mlinzi/hedera";
 import type { GuardianVerdict, Proposal, TreasuryAgentConfig } from "@mlinzi/shared";
 import { ObservationService, type AccountSnapshot } from "../agent/observation.service";
 import { ProposalAgent } from "../agent/proposal-agent.service";
 import { TREASURY_CONFIG } from "../config/config.module";
 import { ExecutorService, type ExecutionResult } from "../executor/executor.service";
 import { GuardianClient, stateName } from "../guardian-client/guardian-client.service";
+import { HEDERA_CLIENT } from "../infra/infra.module";
 import { PricePurchaseService, type PricePurchase } from "../market/price-purchase.service";
+
+const SERVICE = "treasury-agent";
+/** Keeps run-level HCS messages to a few chunks. */
+const MAX_LOGGED_TEXT = 1500;
 
 export interface RunReport {
   startedAt: string;
@@ -36,7 +42,17 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
     private readonly executor: ExecutorService,
     private readonly market: PricePurchaseService,
     @Inject(TREASURY_CONFIG) private readonly config: TreasuryAgentConfig,
+    @Inject(HEDERA_CLIENT) private readonly hedera: HederaClient,
   ) {}
+
+  /** Run-level events on HCS. Nothing moves funds here, so a logging failure is reported, not fatal. */
+  private async log(data: Record<string, unknown>): Promise<void> {
+    try {
+      await logDecision(this.hedera, this.config.HCS_TOPIC_ID, buildLogEntry("STATE_CHANGE", SERVICE, data));
+    } catch (e) {
+      this.logger.error(`HCS log failed (${String(data.event)}): ${errorText(e)}`);
+    }
+  }
 
   onModuleInit(): void {
     const minutes = this.config.AGENT_INTERVAL_MINUTES;
@@ -68,12 +84,23 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
 
   private async cycle(request?: string): Promise<RunReport> {
     const startedAt = new Date().toISOString();
-    const [observed, price] = await Promise.all([this.observation.observe(), this.market.buyPrice()]);
+    const [observed, price] = await Promise.all([
+      this.observation.observe(),
+      this.market.buyPrice(),
+      this.log({ event: "run_started", request: request?.slice(0, MAX_LOGGED_TEXT) ?? null }),
+    ]);
     const outcome = await this.agent.decide(observed, request, price);
     const base = { startedAt, request: request ?? null, balances: observed.accounts, price };
 
     if (outcome.kind !== "proposal") {
       this.logger.log(`agent: ${outcome.kind} — ${outcome.reasoning}`);
+      // Claude's choice not to act is a decision too: it goes on the record.
+      await this.log({
+        event: "agent_decision",
+        decision: outcome.kind.toUpperCase(),
+        reasoning: outcome.reasoning.slice(0, MAX_LOGGED_TEXT),
+        ...("issues" in outcome ? { issues: outcome.issues } : {}),
+      });
       return {
         ...base,
         agent: { decision: outcome.kind.toUpperCase(), reasoning: outcome.reasoning, ...("issues" in outcome ? { issues: outcome.issues } : {}) },
