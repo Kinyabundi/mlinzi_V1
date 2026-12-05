@@ -134,4 +134,29 @@ describe("loadConfig", () => {
     expect(err.message).toContain("ENS_TEAM_NAME: is required");
     expect(err.message).toContain("ANTHROPIC_API_KEY: is required");
   });
+
+  describe("RUN_TOKEN", () => {
+    const treasuryEnv = {
+      ...base,
+      TREASURY_HOT_ACCOUNT_ID: "0.0.3003",
+      TREASURY_HOT_PRIVATE_KEY: FAKE_KEY,
+      HCS_TOPIC_ID: "0.0.2002",
+      VAULT_ACCOUNT_ID: "0.0.4004",
+      DATA_AGENT_ACCOUNT_ID: "0.0.5005",
+      ANTHROPIC_API_KEY: "test-not-a-key",
+      ENS_TEAM_NAME: "example.eth",
+      SEPOLIA_RPC_URL: "https://ethereum-sepolia-rpc.publicnode.com",
+    };
+
+    it("is optional, and blank counts as unset", () => {
+      expect(loadConfig(treasuryAgentConfigSchema, treasuryEnv).RUN_TOKEN).toBeUndefined();
+      expect(loadConfig(treasuryAgentConfigSchema, { ...treasuryEnv, RUN_TOKEN: " " }).RUN_TOKEN).toBeUndefined();
+    });
+
+    it("rejects a short token without echoing it", () => {
+      const err = errorOf(() => loadConfig(treasuryAgentConfigSchema, { ...treasuryEnv, RUN_TOKEN: "short-tok" }));
+      expect(err.message).toContain("RUN_TOKEN");
+      expect(err.message).not.toContain("short-tok");
+    });
+  });
 });

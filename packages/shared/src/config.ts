@@ -142,6 +142,13 @@ export const treasuryAgentConfigSchema = z.object({
   ...hcsFields,
   ...llmFields,
   TREASURY_AGENT_PORT: port(3002),
+  /** If set, POST /run requires `Authorization: Bearer <RUN_TOKEN>` (set it on any public deploy). */
+  RUN_TOKEN: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined) // blank = unset
+    .pipe(z.string().min(16, "must be at least 16 characters").optional()),
   /** Peers are discovered from ENS (<role>.ENS_TEAM_NAME); these URLs are only fallbacks. */
   ...ensFields,
   GUARDIAN_URL: httpUrl().optional(),
