@@ -108,16 +108,16 @@ locally, or project env vars when deployed): `HEDERA_NETWORK`,
 
 | Part | Host | Config |
 | --- | --- | --- |
-| Guardian, treasury agent, data agent, Postgres | Render (free) | [`render.yaml`](render.yaml) Blueprint |
-| Dashboard | Vercel | [`apps/dashboard/vercel.json`](apps/dashboard/vercel.json), Root Directory `apps/dashboard` |
+| Guardian, treasury agent, data agent, dashboard, Postgres | Render (free) | [`render.yaml`](render.yaml) Blueprint |
+| Dashboard (alternative) | Vercel | [`apps/dashboard/vercel.json`](apps/dashboard/vercel.json), Root Directory `apps/dashboard` |
 
-1. Render → New → **Blueprint** → this repo. It creates the three services
-   and the database. The guardian's build runs `prisma migrate deploy`.
+1. Render → Blueprints → **New Blueprint Instance** → this repo. It creates
+   the four services and the database. The guardian's build runs `prisma migrate deploy`.
 2. In each Render service → Environment → **Add from .env**, paste only the
    variables that service needs (see the table above). Keys never go in
    `render.yaml`. Redeploy.
-3. Vercel → import the repo, Root Directory `apps/dashboard`, add the
-   dashboard's public IDs (see Dashboard).
+3. The dashboard needs only its public IDs (see Dashboard). To host it on
+   Vercel instead: import the repo with Root Directory `apps/dashboard`.
 4. Point ENS at the public URLs: set `GUARDIAN_URL`, `DATA_AGENT_URL` (and
    `TREASURY_AGENT_URL`) in the local `.env` to the Render URLs and run
    `pnpm ens:setup`. The treasury agent finds its peers through ENS.

@@ -1,5 +1,4 @@
-# Render Blueprint: the three always-on agents + Postgres.
-# The dashboard is deployed separately on Vercel (apps/dashboard).
+# Render Blueprint: the three agents, the dashboard, and Postgres.
 #
 # Secrets and account IDs are NOT in this file: after the Blueprint is created,
 # paste each service's variables in Render → service → Environment →
@@ -78,3 +77,22 @@ services:
         value: https://testnet.mirrornode.hedera.com
       - key: X402_FACILITATOR_URL
         value: https://api.testnet.blocky402.com
+
+  # Read-only dashboard: public IDs only, no keys, no database.
+  - type: web
+    name: mlinzi-dashboard
+    runtime: node
+    plan: free
+    buildCommand: >-
+      npx -y pnpm@12.25.1 install --frozen-lockfile &&
+      npx -y pnpm@12.25.1 --filter "@mlinzi/dashboard..." build
+    startCommand: cd apps/dashboard && ./node_modules/.bin/next start -p $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HEDERA_NETWORK
+        value: testnet
+      - key: HEDERA_MIRROR_NODE_URL
+        value: https://testnet.mirrornode.hedera.com
+      - key: SEPOLIA_RPC_URL
+        value: https://ethereum-sepolia-rpc.publicnode.com
