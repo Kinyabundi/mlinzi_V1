@@ -104,6 +104,30 @@ locally, or project env vars when deployed): `HEDERA_NETWORK`,
 `TREASURY_HOT_ACCOUNT_ID`, `VAULT_ACCOUNT_ID`, `DATA_AGENT_ACCOUNT_ID`,
 `GUARDIAN_ACCOUNT_ID`, `APPROVER_ACCOUNT_ID`.
 
+## Deploy
+
+| Part | Host | Config |
+| --- | --- | --- |
+| Guardian, treasury agent, data agent, Postgres | Render (free) | [`render.yaml`](render.yaml) Blueprint |
+| Dashboard | Vercel | [`apps/dashboard/vercel.json`](apps/dashboard/vercel.json), Root Directory `apps/dashboard` |
+
+1. Render → New → **Blueprint** → this repo. It creates the three services
+   and the database. The guardian's build runs `prisma migrate deploy`.
+2. In each Render service → Environment → **Add from .env**, paste only the
+   variables that service needs (see the table above). Keys never go in
+   `render.yaml`. Redeploy.
+3. Vercel → import the repo, Root Directory `apps/dashboard`, add the
+   dashboard's public IDs (see Dashboard).
+4. Point ENS at the public URLs: set `GUARDIAN_URL`, `DATA_AGENT_URL` (and
+   `TREASURY_AGENT_URL`) in the local `.env` to the Render URLs and run
+   `pnpm ens:setup`. The treasury agent finds its peers through ENS.
+
+The guardian advertises Render's `RENDER_EXTERNAL_URL` in its Agent Card
+unless `GUARDIAN_URL` is set. On a public host, set `RUN_TOKEN` (the Blueprint
+generates one): `POST /run` then needs `Authorization: Bearer <RUN_TOKEN>`.
+Render's free services sleep after 15 minutes idle; the first request wakes
+them (about a minute).
+
 ## Environment variables
 
 See [.env.example](.env.example). Keys are loaded only through the config
@@ -120,7 +144,8 @@ loader in `packages/shared` (`loadConfig` + a per-service zod schema):
 | --- | --- |
 | Operator scripts | `HEDERA_NETWORK`, `HEDERA_MIRROR_NODE_URL`, `USDC_TOKEN_ID`, `HEDERA_OPERATOR_ID`, `HEDERA_OPERATOR_KEY` |
 | Guardian | network vars, `GUARDIAN_ACCOUNT_ID`, `GUARDIAN_PRIVATE_KEY`, `TREASURY_HOT_ACCOUNT_ID`, `HCS_TOPIC_ID`, `DATABASE_URL`, `GUARDIAN_URL`, `POLICY_ALLOWLIST`, `POLICY_KNOWN_COUNTERPARTIES`, `GUARDIAN_PORT` (default 3001) |
-| Treasury agent | network vars, `TREASURY_HOT_ACCOUNT_ID`, `TREASURY_HOT_PRIVATE_KEY`, `HCS_TOPIC_ID`, `DATABASE_URL`, `GUARDIAN_URL`, `TREASURY_AGENT_PORT` (default 3002) |
+| Treasury agent | network vars, `TREASURY_HOT_ACCOUNT_ID`, `TREASURY_HOT_PRIVATE_KEY`, `VAULT_ACCOUNT_ID`, `DATA_AGENT_ACCOUNT_ID`, `HCS_TOPIC_ID`, `ANTHROPIC_API_KEY`, `ENS_TEAM_NAME`, `SEPOLIA_RPC_URL`; optional `RUN_TOKEN`, `AGENT_INTERVAL_MINUTES`, `X402_MAX_AUTO_PAY_USD`, `TREASURY_AGENT_PORT` (default 3002) |
+| Data agent | network vars, `DATA_AGENT_ACCOUNT_ID`, `X402_FACILITATOR_URL`; optional `X402_PRICE_TINYBARS`, `DATA_AGENT_PORT` (default 3003) |
 
 LLM, x402, ENS and vault variables are validated too, and become required
 as those features land.

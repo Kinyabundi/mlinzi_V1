@@ -1,0 +1,80 @@
+# Render Blueprint: the three always-on agents + Postgres.
+# The dashboard is deployed separately on Vercel (apps/dashboard).
+#
+# Secrets and account IDs are NOT in this file: after the Blueprint is created,
+# paste each service's variables in Render → service → Environment →
+# "Add from .env", then redeploy. Each service gets only the keys it needs
+# (the guardian never holds the treasury key, the data agent holds no key).
+
+databases:
+  - name: mlinzi-db
+    plan: free
+    databaseName: mlinzi
+    user: mlinzi
+
+services:
+  - type: web
+    name: mlinzi-guardian
+    runtime: node
+    plan: free
+    healthCheckPath: /health
+    buildCommand: >-
+      npx -y pnpm@12.25.1 install --frozen-lockfile &&
+      npx -y pnpm@12.25.1 --filter "@mlinzi/guardian..." build &&
+      npx -y pnpm@12.25.1 db:deploy
+    # Render assigns $PORT and the public URL (advertised in the Agent Card).
+    startCommand: GUARDIAN_PORT=$PORT GUARDIAN_URL=${GUARDIAN_URL:-$RENDER_EXTERNAL_URL} node apps/guardian/dist/main.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HEDERA_NETWORK
+        value: testnet
+      - key: HEDERA_MIRROR_NODE_URL
+        value: https://testnet.mirrornode.hedera.com
+      - key: SEPOLIA_RPC_URL
+        value: https://ethereum-sepolia-rpc.publicnode.com
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mlinzi-db
+          property: connectionString
+
+  - type: web
+    name: mlinzi-treasury-agent
+    runtime: node
+    plan: free
+    healthCheckPath: /health
+    buildCommand: >-
+      npx -y pnpm@12.25.1 install --frozen-lockfile &&
+      npx -y pnpm@12.25.1 --filter "@mlinzi/treasury-agent..." build
+    startCommand: TREASURY_AGENT_PORT=$PORT node apps/treasury-agent/dist/main.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HEDERA_NETWORK
+        value: testnet
+      - key: HEDERA_MIRROR_NODE_URL
+        value: https://testnet.mirrornode.hedera.com
+      - key: SEPOLIA_RPC_URL
+        value: https://ethereum-sepolia-rpc.publicnode.com
+      # Protects POST /run on the public URL (see README "Deploy").
+      - key: RUN_TOKEN
+        generateValue: true
+
+  - type: web
+    name: mlinzi-data-agent
+    runtime: node
+    plan: free
+    healthCheckPath: /health
+    buildCommand: >-
+      npx -y pnpm@12.25.1 install --frozen-lockfile &&
+      npx -y pnpm@12.25.1 --filter "@mlinzi/data-agent..." build
+    startCommand: DATA_AGENT_PORT=$PORT node apps/data-agent/dist/main.js
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HEDERA_NETWORK
+        value: testnet
+      - key: HEDERA_MIRROR_NODE_URL
+        value: https://testnet.mirrornode.hedera.com
+      - key: X402_FACILITATOR_URL
+        value: https://api.testnet.blocky402.com
