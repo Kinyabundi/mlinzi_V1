@@ -15,6 +15,7 @@ Built for ETHGlobal Agentic Markets. See [architecture.md](architecture.md).
 | --- | --- |
 | `apps/guardian` | NestJS A2A server — `review_proposal` |
 | `apps/treasury-agent` | NestJS LLM agent + A2A client |
+| `apps/dashboard` | Next.js read-only dashboard: HCS decision log, balances, pending approvals |
 | `packages/shared` | zod schemas, types, config loader |
 | `packages/hedera` | Hedera client, HCS logger, mirror node helpers |
 | `packages/policy` | Pure policy functions + tests |
@@ -60,6 +61,8 @@ written to `.env` and never printed. The vault account is created on Day 2 by
 | `pnpm accounts:create` / `pnpm topic:create` | One-time Hedera setup (above) |
 | `pnpm --filter @mlinzi/guardian start` | Run the built guardian (A2A on :3001) |
 | `pnpm smoke` | Send allow / escalate / reject proposals to a running guardian |
+| `pnpm --filter @mlinzi/dashboard dev` | Dashboard on http://localhost:3100 |
+| `pnpm hcs:log` | Print the decoded HCS decision log |
 | `pnpm --filter @mlinzi/guardian dev` | Run the guardian with watch (port 3001) |
 | `pnpm --filter @mlinzi/treasury-agent dev` | Run the treasury agent with watch (port 3002) |
 
@@ -75,6 +78,16 @@ Each service exposes `GET /health`.
   `verdict` artifact holding the rules fired and HCS sequence numbers.
 - Policy limits: `apps/guardian/policy.json`. Allowlist and trusted
   counterparties: `POLICY_ALLOWLIST`, `POLICY_KNOWN_COUNTERPARTIES` in `.env`.
+
+## Dashboard
+
+`apps/dashboard` is read-only and built entirely from public data: the HCS
+topic and account balances from the Hedera mirror node. It holds no keys and no
+database connection. It reads only these public IDs (from the root `.env`
+locally, or project env vars when deployed): `HEDERA_NETWORK`,
+`HEDERA_MIRROR_NODE_URL`, `HCS_TOPIC_ID`, `USDC_TOKEN_ID`,
+`TREASURY_HOT_ACCOUNT_ID`, `VAULT_ACCOUNT_ID`, `DATA_AGENT_ACCOUNT_ID`,
+`GUARDIAN_ACCOUNT_ID`, `APPROVER_ACCOUNT_ID`.
 
 ## Environment variables
 
