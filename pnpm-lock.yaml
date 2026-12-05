@@ -416,6 +416,15 @@ importers:
         specifier: ~6.19.3
         version: 6.19.3(typescript@6.0.3)
 
+  packages/ens:
+    dependencies:
+      viem:
+        specifier: ^2.58.10
+        version: 2.58.10(typescript@6.0.3)(zod@4.6.7)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/hedera:
     dependencies:
       '@hashgraph/sdk':
@@ -451,6 +460,9 @@ importers:
       '@hashgraph/sdk':
         specifier: ^2.81.0
         version: 2.81.0(bn.js@5.2.3)(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(supports-color@8.1.1)
+      '@mlinzi/ens':
+        specifier: workspace:*
+        version: link:../packages/ens
       '@mlinzi/hedera':
         specifier: workspace:*
         version: link:../packages/hedera

@@ -1,0 +1,16 @@
+{
+  "name": "@mlinzi/ens",
+  "version": "0.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest"
+  },
+  "dependencies": {
+    "viem": "^2.58.10",
+    "zod": "^4.6.7"
+  }
+}

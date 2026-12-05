@@ -21,7 +21,8 @@
     "schedule:sign": "pnpm --filter @mlinzi/scripts schedule:sign",
     "hcs:log": "pnpm --filter @mlinzi/scripts hcs:log",
     "agent:start": "pnpm --filter @mlinzi/treasury-agent start",
-    "guardian:start": "pnpm --filter @mlinzi/guardian start"
+    "guardian:start": "pnpm --filter @mlinzi/guardian start",
+    "ens:setup": "pnpm --filter @mlinzi/scripts ens:setup"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

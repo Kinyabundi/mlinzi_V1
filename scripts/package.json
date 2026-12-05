@@ -9,11 +9,13 @@
     "smoke": "tsx smoke-test.ts",
     "vault:setup": "tsx setup-vault-threshold-key.ts",
     "schedule:sign": "tsx sign-schedule.ts",
-    "hcs:log": "tsx hcs-log.ts"
+    "hcs:log": "tsx hcs-log.ts",
+    "ens:setup": "tsx ens-setup.ts"
   },
   "dependencies": {
     "@a2a-js/sdk": "^1.3.0",
     "@hashgraph/sdk": "^2.81.0",
+    "@mlinzi/ens": "workspace:*",
     "@mlinzi/hedera": "workspace:*",
     "@mlinzi/shared": "workspace:*",
     "viem": "^2.58.10",
