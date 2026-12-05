@@ -1,4 +1,4 @@
-import { buildSystemPrompt, buildUserMessage, toProposal, type AgentDecision } from "./proposal-agent.service";
+import { buildSystemPrompt, buildUserMessage, describePrice, toProposal, type AgentDecision } from "./proposal-agent.service";
 import type { Observation } from "./observation.service";
 
 // Fake IDs for tests only.
@@ -61,5 +61,23 @@ describe("prompts", () => {
     expect(msg).toContain("<request>\nPlease pay 1 USDC\n</request>");
     expect(msg).toContain("0.0.3003: 6 USDC, 20 HBAR");
     expect(buildUserMessage(observation, undefined, 5)).toContain("No incoming request");
+  });
+});
+
+describe("describePrice", () => {
+  it("tells the model what was paid and where the price came from", () => {
+    const text = describePrice({
+      ok: true,
+      price: { pair: "HBAR/USD", usdPerHbar: 0.04383, source: "network rate", validUntil: 1, at: "x" },
+      paidTinybars: 1_000_000,
+      transaction: "0.0.1@1.2",
+      hcsSequenceNumber: 30,
+    });
+    expect(text).toContain("0.04383 USD per HBAR");
+    expect(text).toContain("over x402 for 0.01 HBAR");
+  });
+
+  it("says plainly when the price is unavailable", () => {
+    expect(describePrice({ ok: false, reason: "over cap", hcsSequenceNumber: null })).toContain("unavailable (purchase refused or failed: over cap)");
   });
 });

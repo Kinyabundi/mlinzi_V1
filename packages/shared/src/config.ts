@@ -100,6 +100,11 @@ export const x402Fields = {
   X402_MAX_AUTO_PAY_USD: z.coerce.number().positive().max(1, "must be at most 1 (USD)").default(1),
 };
 
+/** The buyer side only needs its cap; it never talks to the facilitator itself. */
+export const x402BuyerFields = {
+  X402_MAX_AUTO_PAY_USD: x402Fields.X402_MAX_AUTO_PAY_USD,
+};
+
 export const ensFields = {
   SEPOLIA_RPC_URL: httpUrl(),
   ENS_TEAM_NAME: required().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)*\.eth$/, "must be an ENS name ending in .eth"),
@@ -141,11 +146,25 @@ export const treasuryAgentConfigSchema = z.object({
   DATA_AGENT_ACCOUNT_ID: entityId("account"),
   /** Minutes between scheduled runs; 0 disables the loop (manual trigger only). */
   AGENT_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(0),
+  /** Where the agent buys prices over x402. */
+  DATA_AGENT_URL: httpUrl(),
+  ...x402BuyerFields,
+});
+
+/** apps/data-agent — sells a price feed over x402, paid to its own account. */
+export const dataAgentConfigSchema = z.object({
+  ...hederaNetworkFields,
+  DATA_AGENT_ACCOUNT_ID: entityId("account"),
+  X402_FACILITATOR_URL: httpUrl(),
+  DATA_AGENT_PORT: port(3003),
+  /** Price per request in tinybars (1 HBAR = 100,000,000). Default 0.01 HBAR. */
+  X402_PRICE_TINYBARS: z.coerce.number().int().positive().default(1_000_000),
 });
 
 export type OperatorConfig = z.infer<typeof operatorConfigSchema>;
 export type GuardianConfig = z.infer<typeof guardianConfigSchema>;
 export type TreasuryAgentConfig = z.infer<typeof treasuryAgentConfigSchema>;
+export type DataAgentConfig = z.infer<typeof dataAgentConfigSchema>;
 
 // ---------- loading ----------
 

@@ -60,6 +60,11 @@ export class ApprovalsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async requestCoSign(proposal: Proposal, proposalId: string, a2aTaskId: string): Promise<CoSignRequest> {
+    // Escalations pay OUT of the vault. Anything else (e.g. a deposit into it) has no
+    // business in a vault schedule: it would need no vault signature at all.
+    if (proposal.action !== "TRANSFER" || proposal.target === this.config.VAULT_ACCOUNT_ID) {
+      throw new Error(`refusing to schedule ${proposal.action} to ${proposal.target} from the vault`);
+    }
     const decimals = await getTokenDecimals(this.config.HEDERA_MIRROR_NODE_URL, this.config.USDC_TOKEN_ID);
     const scheduled = await createScheduledMove(
       this.hedera,

@@ -19,13 +19,15 @@ export const PolicyConfigSchema = z
     limits: z.object({ HBAR: limits, USDC: limits }),
     allowlist: z.array(accountId),
     knownCounterparties: z.array(accountId),
+    vaultAccounts: z.array(accountId),
     velocity: z.object({ windowMinutes: z.number().positive(), maxTransactions: z.number().int().positive() }),
     unusualAmount: z.object({ multiplier: z.number().gt(1), minHistory: z.number().int().nonnegative() }),
   })
   .refine(
     (c) => c.knownCounterparties.every((k) => c.allowlist.includes(k)),
     "every known counterparty must also be on the allowlist",
-  ) satisfies z.ZodType<PolicyConfig>;
+  )
+  .refine((c) => c.vaultAccounts.every((v) => c.allowlist.includes(v)), "every vault must also be on the allowlist") satisfies z.ZodType<PolicyConfig>;
 
 /** Policy limits as stored in a JSON file — account lists come from env. */
 export const PolicyLimitsFileSchema = z.object({

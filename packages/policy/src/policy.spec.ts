@@ -18,6 +18,7 @@ import {
 const KNOWN = "0.0.5001";
 const FRESH = "0.0.5002";
 const TRUSTED = "0.0.5003";
+const VAULT = "0.0.5004";
 const STRANGER = "0.0.9999";
 const NOW = new Date("2026-12-03T12:00:00Z");
 
@@ -26,8 +27,9 @@ const config: PolicyConfig = {
     USDC: { perTxEscalateAbove: 10, perTxRejectAbove: 100, dailyEscalateAbove: 50, dailyRejectAbove: 200 },
     HBAR: { perTxEscalateAbove: 100, perTxRejectAbove: 1000, dailyEscalateAbove: 500, dailyRejectAbove: 2000 },
   },
-  allowlist: [KNOWN, FRESH, TRUSTED],
-  knownCounterparties: [TRUSTED],
+  allowlist: [KNOWN, FRESH, TRUSTED, VAULT],
+  knownCounterparties: [TRUSTED, VAULT],
+  vaultAccounts: [VAULT],
   velocity: { windowMinutes: 10, maxTransactions: 3 },
   unusualAmount: { multiplier: 3, minHistory: 3 },
 };
@@ -186,5 +188,31 @@ describe("PolicyConfigSchema", () => {
   it("rejects escalate thresholds above reject thresholds", () => {
     const bad = { ...config, limits: { ...config.limits, USDC: { ...config.limits.USDC, perTxEscalateAbove: 500 } } };
     expect(PolicyConfigSchema.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("vault deposits", () => {
+  const deposit = (amount: number, target = VAULT) => proposal({ action: "VAULT_DEPOSIT", amount, target });
+
+  it("ALLOWs a large deposit into the vault: consolidation, not spending", () => {
+    const d = evaluatePolicy(deposit(20), config, context({ spentToday: 199 }));
+    expect(d.outcome).toBe("ALLOW");
+    expect(d.rulesFired).toEqual([]);
+  });
+
+  it("REJECTs a VAULT_DEPOSIT aimed at anything but a vault", () => {
+    const d = evaluatePolicy(deposit(2, KNOWN), config, context());
+    expect(d.outcome).toBe("REJECT");
+    expect(d.rulesFired[0]?.rule).toBe("vault_deposit_target");
+  });
+
+  it("does not let deposits count as spending history", () => {
+    const history = [1, 1, 1].map((amount) => ({ action: "VAULT_DEPOSIT" as const, amount, asset: "USDC" as const, target: VAULT, at: minutesAgo(1) }));
+    expect(velocity(proposal(), config, context({ history })).outcome).toBe("ALLOW");
+    expect(unusualAmount(proposal({ amount: 7 }), config, context({ history })).outcome).toBe("ALLOW");
+  });
+
+  it("still applies limits to TRANSFERs to the vault address", () => {
+    expect(perTxLimit(proposal({ amount: 25, target: VAULT }), config, context()).outcome).toBe("ESCALATE");
   });
 });

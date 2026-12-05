@@ -28,6 +28,9 @@ function describe(m: TopicLogMessage): string {
       return `${str(d.outcome)}${rules.length ? `  (${rules.join(", ")})` : ""}`;
     }
     case "EXECUTION":
+      if (d.event === "x402_price_purchase")
+        return `x402: paid ${typeof d.paidTinybars === "number" ? d.paidTinybars / 1e8 : "?"} HBAR for HBAR/USD ${str(d.usdPerHbar)}  tx ${str(d.transactionId)}`;
+      if (d.event === "x402_payment_refused") return `x402 refused: ${str(d.reason)}`;
       return `${str(d.event)}: ${str(d.amount)} ${str(d.asset)} → ${str(d.target)}  ${str(d.status)}  tx ${str(d.transactionId)}`;
     default:
       return [str(d.event), d.scheduleId ? `schedule ${str(d.scheduleId)}` : "", str(d.result || d.status)].filter(Boolean).join("  ");

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { TREASURY_CONFIG } from "../config/config.module";
 import { ANTHROPIC } from "../infra/infra.module";
 import { loadMandate, type Mandate } from "./mandate";
+import type { PricePurchase } from "../market/price-purchase.service";
 import type { Observation } from "./observation.service";
 
 export const MODEL = "claude-opus-5-5";
@@ -84,7 +85,19 @@ export function buildSystemPrompt(mandate: Mandate, counterparties: Counterparty
   ].join("\n");
 }
 
-export function buildUserMessage(observation: Observation, request: string | undefined, hotTargetUsdc: number): string {
+export function describePrice(purchase: PricePurchase | undefined): string {
+  if (!purchase) return "HBAR/USD price: not requested this run.";
+  if (!purchase.ok) return `HBAR/USD price: unavailable (purchase refused or failed: ${purchase.reason}).`;
+  const paid = purchase.paidTinybars !== null ? `${purchase.paidTinybars / 1e8} HBAR` : "a small fee";
+  return `HBAR/USD price: ${purchase.price.usdPerHbar.toFixed(5)} USD per HBAR (${purchase.price.source}; bought from the data agent over x402 for ${paid}).`;
+}
+
+export function buildUserMessage(
+  observation: Observation,
+  request: string | undefined,
+  hotTargetUsdc: number,
+  price?: PricePurchase,
+): string {
   const balances = observation.accounts
     .map((a) => `- ${a.label} ${a.accountId}: ${a.usdc} USDC, ${a.hbar} HBAR`)
     .join("\n");
@@ -98,6 +111,7 @@ export function buildUserMessage(observation: Observation, request: string | und
     ...observation.summaries.map((s) => `> ${s.replace(/\n+/g, " ")}`),
     "",
     `Hot account target: about ${hotTargetUsdc} USDC.`,
+    describePrice(price),
     "",
     request
       ? `<request>\n${request}\n</request>`
@@ -125,7 +139,7 @@ export class ProposalAgent {
     ];
   }
 
-  async decide(observation: Observation, request?: string): Promise<ProposalOutcome> {
+  async decide(observation: Observation, request?: string, price?: PricePurchase): Promise<ProposalOutcome> {
     const response = await this.anthropic.beta.messages.parse({
       model: MODEL,
       max_tokens: 16000,
@@ -138,7 +152,7 @@ export class ProposalAgent {
           cache_control: { type: "ephemeral" },
         },
       ],
-      messages: [{ role: "user", content: buildUserMessage(observation, request, this.mandate.hotTargetUsdc) }],
+      messages: [{ role: "user", content: buildUserMessage(observation, request, this.mandate.hotTargetUsdc, price) }],
       output_config: { effort: "medium", format: betaZodOutputFormat(AgentDecisionSchema) },
     });
 

@@ -3,15 +3,17 @@ import { loadPolicyConfig } from "./policy-config";
 import { startOfUtcDay } from "./review.service";
 
 const config = {
-  POLICY_ALLOWLIST: ["0.0.10", "0.0.11"],
-  POLICY_KNOWN_COUNTERPARTIES: ["0.0.10"],
+  POLICY_ALLOWLIST: ["0.0.10", "0.0.11", "0.0.12"],
+  POLICY_KNOWN_COUNTERPARTIES: ["0.0.10", "0.0.12"],
+  VAULT_ACCOUNT_ID: "0.0.12",
 } as GuardianConfig;
 
 describe("loadPolicyConfig", () => {
   it("combines the committed policy.json with account lists from env", () => {
     const policy = loadPolicyConfig(config);
-    expect(policy.allowlist).toEqual(["0.0.10", "0.0.11"]);
-    expect(policy.knownCounterparties).toEqual(["0.0.10"]);
+    expect(policy.allowlist).toEqual(["0.0.10", "0.0.11", "0.0.12"]);
+    expect(policy.knownCounterparties).toEqual(["0.0.10", "0.0.12"]);
+    expect(policy.vaultAccounts).toEqual(["0.0.12"]);
     expect(policy.limits.USDC.perTxEscalateAbove).toBeLessThan(policy.limits.USDC.perTxRejectAbove);
   });
 

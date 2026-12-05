@@ -87,7 +87,15 @@ export class ExecutorService {
   private async cosign(verdict: GuardianVerdict, a2aTaskId: string): Promise<ExecutionResult> {
     if (!verdict.approval) return { kind: "none", reason: "escalated, but the guardian created no schedule" };
     const { scheduleId } = verdict.approval;
-    const signed = await signSchedule(this.hedera, scheduleId);
+    let signed: { status: string; transactionId: string };
+    try {
+      signed = await signSchedule(this.hedera, scheduleId);
+    } catch (e) {
+      // Not fatal: the schedule may already be executed, deleted or expired. Report, don't crash.
+      const reason = e instanceof Error ? e.message : "unknown error";
+      this.logger.warn(`could not co-sign ${scheduleId}: ${reason}`);
+      return { kind: "none", reason: `agent co-sign not added: ${reason}` };
+    }
     const logged = await logDecision(
       this.hedera,
       this.config.HCS_TOPIC_ID,

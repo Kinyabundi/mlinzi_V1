@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { Decision, Outcome, Step } from "@/lib/decisions";
+import type { Decision, Outcome, Purchase, Step } from "@/lib/decisions";
 import type { AccountView, DashboardState, PendingApproval } from "@/lib/state";
 import { useWallet, WalletButton, WalletProvider } from "./wallet";
 
@@ -74,6 +74,7 @@ function DashboardBody({ initial, walletEnabled }: { initial: DashboardState; wa
       <Stats state={state} />
       {state.pending.length > 0 && <Pending items={state.pending} names={names} />}
       <Accounts accounts={state.accounts} />
+      <Purchases items={state.purchases} totalHbar={state.stats.x402Hbar} />
       <Log decisions={state.decisions} names={names} />
       <footer className="mt-16 border-t border-line pt-6 text-sm text-muted">
         Read-only. Everything on this page comes from the public Hedera testnet mirror node — HCS topic{" "}
@@ -145,7 +146,7 @@ function Stats({ state }: { state: DashboardState }) {
     { label: "Escalated to a human", value: s.escalated, tone: "text-escalate" },
     { label: "Rejected", value: s.rejected, tone: "text-reject" },
     { label: "Awaiting co-sign", value: s.pending, tone: s.pending ? "text-escalate" : "text-ink" },
-    { label: "USDC actually moved", value: fmt(s.movedUsdc), tone: "text-ink" },
+    { label: "USDC paid out", value: fmt(s.paidOutUsdc), tone: "text-ink" },
   ];
   return (
     <section className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-5 mt-8">
@@ -378,6 +379,39 @@ function Log({ decisions, names }: { decisions: Decision[]; names: Map<string, s
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+function Purchases({ items, totalHbar }: { items: Purchase[]; totalHbar: number }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="mt-10">
+      <SectionTitle
+        title="Data bought over x402"
+        note={`Before deciding, the agent pays the data agent for an HBAR/USD price via Blocky402 — auto-pay capped at $1. Total: ${fmt(totalHbar, 4)} HBAR.`}
+      />
+      <ul className="mt-4 grid gap-px overflow-hidden rounded-xl border border-line bg-line">
+        {items.map((p) => (
+          <li key={p.seq} className="flex flex-wrap items-baseline gap-3 bg-card px-4 py-3 text-[14px]">
+            <a className="w-12 shrink-0 font-mono text-muted hover:underline" href={p.link} target="_blank" rel="noreferrer">
+              #{p.seq}
+            </a>
+            <span className={p.ok ? "text-allow" : "text-reject"}>{p.ok ? "paid" : "refused"}</span>
+            <span className="min-w-0 flex-1">
+              {p.ok
+                ? `${p.paidHbar !== null ? `${fmt(p.paidHbar, 4)} HBAR` : "paid"} for HBAR/USD ${p.usdPerHbar?.toFixed(5) ?? "?"}`
+                : (p.reason ?? "refused")}
+            </span>
+            {p.transactionId && (
+              <a className="font-mono text-[13px] text-muted underline" href={`${HASHSCAN}/transaction/${p.transactionId}`} target="_blank" rel="noreferrer">
+                settlement ↗
+              </a>
+            )}
+            <span className="text-[13px] text-muted">{timeOf(p.at)}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

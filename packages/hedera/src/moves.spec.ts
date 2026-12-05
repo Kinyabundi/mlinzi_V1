@@ -74,3 +74,10 @@ describe("parsePublicKey", () => {
     expect(parsePublicKey(pub.toStringRaw()).toStringRaw()).toBe(pub.toStringRaw());
   });
 });
+
+describe("mirrorTxId", () => {
+  it("converts SDK transaction IDs to the mirror-node path form", () => {
+    const { mirrorTxId } = jest.requireActual<typeof import("./mirror")>("./mirror");
+    expect(mirrorTxId("0.0.7162784@1796478573.691076830")).toBe("0.0.7162784-1796478573-691076830");
+  });
+});

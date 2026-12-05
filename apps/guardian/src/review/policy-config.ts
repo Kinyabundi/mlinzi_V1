@@ -16,5 +16,6 @@ export function loadPolicyConfig(config: GuardianConfig, file: string = POLICY_F
     ...limits,
     allowlist: config.POLICY_ALLOWLIST,
     knownCounterparties: config.POLICY_KNOWN_COUNTERPARTIES,
+    vaultAccounts: [config.VAULT_ACCOUNT_ID],
   });
 }

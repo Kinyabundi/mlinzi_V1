@@ -63,6 +63,7 @@ export function groupDecisions(items: readonly LogItem[]): Decision[] {
     const e = item.entry;
     if (!e || e.kind === "SYSTEM") continue;
     const d = e.data;
+    if (str(d.event)?.startsWith("x402_")) continue; // data purchases: see collectPurchases
     const proposalId = str(d.proposalId);
     const taskId = str(d.a2aTaskId);
     const key = proposalId ?? (taskId ? `task:${taskId}` : `seq:${item.seq}`);
@@ -151,18 +152,56 @@ export interface Stats {
   escalated: number;
   rejected: number;
   pending: number;
-  /** USDC actually moved (allowed executions + approved escalations). */
-  movedUsdc: number;
+  /** USDC actually paid out to counterparties (executed TRANSFERs only). */
+  paidOutUsdc: number;
+  /** HBAR spent buying data over x402. */
+  x402Hbar: number;
 }
 
-export function summarize(decisions: readonly Decision[]): Stats {
-  const stats: Stats = { allowed: 0, escalated: 0, rejected: 0, pending: 0, movedUsdc: 0 };
+export interface Purchase {
+  seq: number;
+  at: string;
+  ok: boolean;
+  paidHbar: number | null;
+  usdPerHbar: number | null;
+  transactionId: string | null;
+  reason: string | null;
+  link: string;
+}
+
+/** x402 data purchases (and refusals) the treasury agent logged, newest first. */
+export function collectPurchases(items: readonly LogItem[]): Purchase[] {
+  return items
+    .flatMap((item): Purchase[] => {
+      const d = item.entry?.data;
+      const event = str(d?.event);
+      if (!d || (event !== "x402_price_purchase" && event !== "x402_payment_refused")) return [];
+      const paid = num(d.paidTinybars);
+      return [
+        {
+          seq: item.seq,
+          at: toIso(item.consensusTimestamp),
+          ok: event === "x402_price_purchase",
+          paidHbar: paid === undefined ? null : paid / 1e8,
+          usdPerHbar: num(d.usdPerHbar) ?? null,
+          transactionId: str(d.transactionId) ?? null,
+          reason: str(d.reason) ?? null,
+          link: hashscanMessage(item.consensusTimestamp),
+        },
+      ];
+    })
+    .sort((a, b) => b.seq - a.seq);
+}
+
+export function summarize(decisions: readonly Decision[], purchases: readonly Purchase[] = []): Stats {
+  const stats: Stats = { allowed: 0, escalated: 0, rejected: 0, pending: 0, paidOutUsdc: 0, x402Hbar: 0 };
+  for (const p of purchases) if (p.ok && p.paidHbar) stats.x402Hbar += p.paidHbar;
   for (const d of decisions) {
     if (d.outcome === "ALLOW") stats.allowed++;
     else if (d.outcome === "ESCALATE") stats.escalated++;
     else if (d.outcome === "REJECT" || d.outcome === "INVALID") stats.rejected++;
     if (d.approval?.status === "PENDING") stats.pending++;
-    if (d.movedTxId && d.proposal?.asset === "USDC") stats.movedUsdc += d.proposal.amount;
+    if (d.movedTxId && d.proposal?.action === "TRANSFER" && d.proposal.asset === "USDC") stats.paidOutUsdc += d.proposal.amount;
   }
   return stats;
 }

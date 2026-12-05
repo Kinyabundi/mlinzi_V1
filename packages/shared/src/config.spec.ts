@@ -127,6 +127,7 @@ describe("loadConfig", () => {
         HCS_TOPIC_ID: "0.0.2002",
         VAULT_ACCOUNT_ID: "0.0.4004",
         DATA_AGENT_ACCOUNT_ID: "0.0.5005",
+        DATA_AGENT_URL: "http://localhost:3003",
       }),
     );
     expect(err.message).toContain("GUARDIAN_URL: is required");

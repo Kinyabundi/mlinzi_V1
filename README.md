@@ -15,6 +15,7 @@ Built for ETHGlobal Agentic Markets. See [architecture.md](architecture.md).
 | --- | --- |
 | `apps/guardian` | NestJS A2A server — `review_proposal` |
 | `apps/treasury-agent` | NestJS LLM agent + A2A client |
+| `apps/data-agent` | NestJS seller: HBAR/USD price over x402 (Blocky402 facilitator) |
 | `apps/dashboard` | Next.js read-only dashboard: HCS decision log, balances, pending approvals |
 | `packages/shared` | zod schemas, types, config loader |
 | `packages/hedera` | Hedera client, HCS logger, mirror node helpers |
@@ -78,6 +79,20 @@ Each service exposes `GET /health`.
   `verdict` artifact holding the rules fired and HCS sequence numbers.
 - Policy limits: `apps/guardian/policy.json`. Allowlist and trusted
   counterparties: `POLICY_ALLOWLIST`, `POLICY_KNOWN_COUNTERPARTIES` in `.env`.
+
+## x402 data purchases
+
+Before each decision the treasury agent buys an HBAR/USD price from the data
+agent over **x402** on `hedera:testnet`, settled by the **Blocky402**
+facilitator (open access on testnet, no API key; it pays the network fee).
+
+- Seller (`apps/data-agent`): `GET /price/hbar-usd` answers `402 Payment
+  Required` with x402 v2 terms: 0.01 HBAR (`X402_PRICE_TINYBARS`) to the data
+  agent's account. The price itself is Hedera's network exchange rate.
+- Buyer (`apps/treasury-agent/src/market`): auto-signs only up to
+  `X402_MAX_AUTO_PAY_USD` ($1, converted to tinybars at the network rate);
+  anything dearer is refused. Each purchase or refusal is logged to HCS, with
+  the amount paid read back from the settlement transaction on the mirror node.
 
 ## Dashboard
 

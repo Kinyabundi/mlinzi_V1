@@ -8,7 +8,7 @@ import {
   timestampToMs,
 } from "@mlinzi/hedera/mirror";
 import type { DashboardConfig } from "./config";
-import { groupDecisions, summarize, type Decision, type Stats } from "./decisions";
+import { collectPurchases, groupDecisions, summarize, type Decision, type Purchase, type Stats } from "./decisions";
 
 export interface AccountView {
   role: "treasury" | "vault" | "vendor" | "approver" | "guardian";
@@ -41,6 +41,7 @@ export interface DashboardState {
   stats: Stats;
   pending: PendingApproval[];
   decisions: Decision[];
+  purchases: Purchase[];
 }
 
 const LOG_LIMIT = 100;
@@ -51,9 +52,9 @@ export async function buildState(config: DashboardConfig, now: Date = new Date()
     getTopicLog(mirror, config.HCS_TOPIC_ID, LOG_LIMIT),
     getTokenDecimals(mirror, config.USDC_TOKEN_ID),
   ]);
-  const decisions = groupDecisions(
-    log.map((m) => ({ seq: m.sequenceNumber, consensusTimestamp: m.consensusTimestamp, entry: m.entry })),
-  );
+  const items = log.map((m) => ({ seq: m.sequenceNumber, consensusTimestamp: m.consensusTimestamp, entry: m.entry }));
+  const decisions = groupDecisions(items);
+  const purchases = collectPurchases(items);
 
   const accountSpecs: Omit<AccountView, "hbar" | "usdc">[] = [
     { role: "treasury", label: "Treasury hot account", accountId: config.TREASURY_HOT_ACCOUNT_ID, keys: "agent key — small balance, everyday spending" },
@@ -97,8 +98,9 @@ export async function buildState(config: DashboardConfig, now: Date = new Date()
     network: "testnet",
     topicId: config.HCS_TOPIC_ID,
     accounts,
-    stats: { ...summarize(decisions), pending: pending.length },
+    stats: { ...summarize(decisions, purchases), pending: pending.length },
     pending,
     decisions,
+    purchases: purchases.slice(0, 8),
   };
 }

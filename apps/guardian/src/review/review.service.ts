@@ -86,7 +86,8 @@ export class ReviewService {
         },
       }),
       // ALLOW reserves budget immediately, so a burst of proposals can't slip past the daily cap.
-      ...(decision.outcome === "ALLOW" ? [this.reserveSpend(proposal, now)] : []),
+      // Deposits into the vault aren't spending and don't count.
+      ...(decision.outcome === "ALLOW" && proposal.action === "TRANSFER" ? [this.reserveSpend(proposal, now)] : []),
     ]);
 
     this.logger.log(
@@ -134,11 +135,12 @@ export class ReviewService {
         createdAt: { gte: new Date(now.getTime() - HISTORY_DAYS * 86_400_000) },
         OR: [{ verdict: { outcome: "ALLOW" } }, { approval: { status: "SIGNED" } }],
       },
-      select: { amount: true, asset: true, target: true, createdAt: true },
+      select: { action: true, amount: true, asset: true, target: true, createdAt: true },
       orderBy: { createdAt: "desc" },
       take: HISTORY_LIMIT,
     });
     const history: PastMove[] = past.map((p) => ({
+      action: p.action,
       amount: p.amount.toNumber(),
       asset: p.asset,
       target: p.target,

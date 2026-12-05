@@ -3,6 +3,7 @@ import type { ObservationService } from "../agent/observation.service";
 import type { ProposalAgent, ProposalOutcome } from "../agent/proposal-agent.service";
 import type { ExecutorService } from "../executor/executor.service";
 import type { GuardianClient, GuardianReply } from "../guardian-client/guardian-client.service";
+import type { PricePurchaseService } from "../market/price-purchase.service";
 import { RunService } from "./run.service";
 
 const PROPOSAL = { action: "TRANSFER" as const, amount: 1, asset: "USDC" as const, target: "0.0.5001", reasoning: "invoice" };
@@ -28,11 +29,13 @@ function setup(outcome: ProposalOutcome, reply?: Partial<GuardianReply>) {
     review: jest.fn().mockResolvedValue({ taskId: "t1", state: 3, message: undefined, verdict: verdict("ALLOW"), ...reply }),
   };
   const executor = { act: jest.fn().mockResolvedValue({ kind: "executed", transactionId: "tx", transactionUrl: "u", status: "SUCCESS", hcsSequenceNumber: 9 }) };
+  const market = { buyPrice: jest.fn().mockResolvedValue({ ok: false, reason: "test", hcsSequenceNumber: null }) };
   const runs = new RunService(
     observation as unknown as ObservationService,
     agent as unknown as ProposalAgent,
     guardian as unknown as GuardianClient,
     executor as unknown as ExecutorService,
+    market as unknown as PricePurchaseService,
     { AGENT_INTERVAL_MINUTES: 0 } as TreasuryAgentConfig,
   );
   return { runs, guardian, executor };

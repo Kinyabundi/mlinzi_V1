@@ -3,6 +3,7 @@ import type { Asset, Proposal, VerdictOutcome } from "@mlinzi/shared";
 export type { Asset, Proposal, VerdictOutcome };
 
 export type RuleId =
+  | "vault_deposit_target"
   | "per_tx_limit"
   | "daily_cap"
   | "allowlist"
@@ -24,6 +25,12 @@ export interface PolicyConfig {
   allowlist: readonly string[];
   /** Counterparties trusted from day one (e.g. own vault, contracted data provider). */
   knownCounterparties: readonly string[];
+  /**
+   * The treasury's own vault account(s). A VAULT_DEPOSIT must target one of these;
+   * deposits into them are consolidation into safer custody, not spending, so the
+   * spending rules (limits, caps, velocity, outliers) don't apply to them.
+   */
+  vaultAccounts: readonly string[];
   velocity: {
     windowMinutes: number;
     /** Proposals allowed inside the window before escalating. */
@@ -38,6 +45,8 @@ export interface PolicyConfig {
 }
 
 export interface PastMove {
+  /** Only TRANSFERs are spending; deposits into the vault are excluded by the caller or the rules. */
+  action?: Proposal["action"];
   amount: number;
   asset: Asset;
   target: string;

@@ -1,5 +1,5 @@
 import type { DecisionLogEntry } from "@mlinzi/shared";
-import { groupDecisions, summarize, type LogItem } from "./decisions";
+import { collectPurchases, groupDecisions, summarize, type LogItem } from "./decisions";
 
 // Mirrors the real sequence on the topic (IDs shortened).
 let seq = 0;
@@ -33,6 +33,8 @@ function scenario(): LogItem[] {
     item("VERDICT", "guardian", { proposalId: "open", outcome: "ESCALATE", rulesFired: [] }),
     item("STATE_CHANGE", "guardian", { proposalId: "open", event: "approval_requested", scheduleId: "0.0.501" }),
     item("STATE_CHANGE", "guardian", { event: "invalid_proposal", a2aTaskId: "t-bad", issues: ["amount: too small"] }),
+    item("EXECUTION", "treasury-agent", { event: "x402_price_purchase", paidTinybars: 1_000_000, usdPerHbar: 0.0438, transactionId: "0.0.7@1.2" }),
+    item("EXECUTION", "treasury-agent", { event: "x402_payment_refused", reason: "over cap" }),
     { seq: 99, consensusTimestamp: "1796476000.0", entry: null }, // junk on the public topic
   ];
 }
@@ -76,14 +78,27 @@ describe("groupDecisions", () => {
   });
 });
 
+describe("collectPurchases", () => {
+  it("collects x402 purchases and refusals, newest first, outside the decisions", () => {
+    const purchases = collectPurchases(scenario());
+    expect(purchases.map((p) => [p.ok, p.paidHbar, p.reason])).toEqual([
+      [false, null, "over cap"],
+      [true, 0.01, null],
+    ]);
+    expect(groupDecisions(scenario()).some((d) => d.key.startsWith("seq:"))).toBe(false);
+  });
+});
+
 describe("summarize", () => {
-  it("counts outcomes and only the USDC that actually moved", () => {
-    expect(summarize(groupDecisions(scenario()))).toEqual({
+  it("counts outcomes, USDC paid out, and HBAR spent on data", () => {
+    const items = scenario();
+    expect(summarize(groupDecisions(items), collectPurchases(items))).toEqual({
       allowed: 1,
       escalated: 2,
       rejected: 2,
       pending: 1,
-      movedUsdc: 13,
+      paidOutUsdc: 13,
+      x402Hbar: 0.01,
     });
   });
 });

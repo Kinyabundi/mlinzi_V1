@@ -5,11 +5,13 @@ import { ProposalAgent } from "../agent/proposal-agent.service";
 import { TREASURY_CONFIG } from "../config/config.module";
 import { ExecutorService, type ExecutionResult } from "../executor/executor.service";
 import { GuardianClient, stateName } from "../guardian-client/guardian-client.service";
+import { PricePurchaseService, type PricePurchase } from "../market/price-purchase.service";
 
 export interface RunReport {
   startedAt: string;
   request: string | null;
   balances: AccountSnapshot[];
+  price: PricePurchase;
   agent: { decision: string; reasoning: string; proposal?: Proposal; issues?: string[] };
   guardian?: { taskId: string; state: string; message?: string; verdict?: GuardianVerdict };
   execution?: ExecutionResult;
@@ -32,6 +34,7 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
     private readonly agent: ProposalAgent,
     private readonly guardian: GuardianClient,
     private readonly executor: ExecutorService,
+    private readonly market: PricePurchaseService,
     @Inject(TREASURY_CONFIG) private readonly config: TreasuryAgentConfig,
   ) {}
 
@@ -65,9 +68,9 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
 
   private async cycle(request?: string): Promise<RunReport> {
     const startedAt = new Date().toISOString();
-    const observed = await this.observation.observe();
-    const outcome = await this.agent.decide(observed, request);
-    const base = { startedAt, request: request ?? null, balances: observed.accounts };
+    const [observed, price] = await Promise.all([this.observation.observe(), this.market.buyPrice()]);
+    const outcome = await this.agent.decide(observed, request, price);
+    const base = { startedAt, request: request ?? null, balances: observed.accounts, price };
 
     if (outcome.kind !== "proposal") {
       this.logger.log(`agent: ${outcome.kind} — ${outcome.reasoning}`);
@@ -90,7 +93,14 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
       return report;
     }
 
-    report.execution = await this.executor.act(proposal, reply.verdict, reply.taskId);
+    try {
+      report.execution = await this.executor.act(proposal, reply.verdict, reply.taskId);
+    } catch (e) {
+      // The verdict is already on HCS; surface execution problems in the report instead of failing the run.
+      this.logger.error(`execution failed: ${errorText(e)}`);
+      report.execution = { kind: "none", reason: `execution failed: ${errorText(e)}` };
+      return report;
+    }
     if (report.execution.kind === "cosigned") {
       report.next =
         `Waiting for the human approver to co-sign schedule ${report.execution.scheduleId} ` +

@@ -156,3 +156,67 @@ export async function getScheduledTransactionResult(
 }
 
 export const hashscanScheduleUrl = (scheduleId: string) => `${HASHSCAN}/schedule/${scheduleId}`;
+
+// ---------- network exchange rate ----------
+
+const ExchangeRateResponse = z.object({
+  current_rate: z.object({
+    cent_equivalent: z.number().positive(),
+    hbar_equivalent: z.number().positive(),
+    expiration_time: z.number(),
+  }),
+  timestamp: z.string(),
+});
+
+export interface HbarUsdRate {
+  usdPerHbar: number;
+  /** Unix seconds when the network's current rate expires. */
+  expiresAt: number;
+  timestamp: string;
+}
+
+/** HBAR/USD from the Hedera network's own exchange-rate file (via the mirror node). */
+export async function getHbarUsdRate(mirrorUrl: string): Promise<HbarUsdRate> {
+  const data = ExchangeRateResponse.parse(await getJson(`${mirrorUrl}/api/v1/network/exchangerate`));
+  const { cent_equivalent, hbar_equivalent, expiration_time } = data.current_rate;
+  return { usdPerHbar: cent_equivalent / hbar_equivalent / 100, expiresAt: expiration_time, timestamp: data.timestamp };
+}
+
+/** Largest tinybar amount worth at most `usd` at the given rate. */
+export const usdToTinybars = (usd: number, usdPerHbar: number) => Math.floor((usd / usdPerHbar) * 1e8);
+
+// ---------- transfers ----------
+
+const TransactionTransfersResponse = z.object({
+  transactions: z.array(
+    z.object({
+      result: z.string(),
+      transfers: z.array(z.object({ account: z.string(), amount: z.number() })),
+    }),
+  ),
+});
+
+/** "0.0.1@1700000000.123" → "0.0.1-1700000000-123" (mirror-node path form). */
+export const mirrorTxId = (txId: string) => txId.replace(/@(\d+)\.(\d+)$/, "-$1-$2");
+
+/**
+ * Tinybars an account received in a transaction, read from the mirror node —
+ * proof of what was actually paid. Retries while the mirror node catches up.
+ */
+export async function getHbarReceived(
+  mirrorUrl: string,
+  transactionId: string,
+  accountId: string,
+  attempts = 5,
+): Promise<number | null> {
+  for (let i = 0; i < attempts; i++) {
+    const res = await fetch(`${mirrorUrl}/api/v1/transactions/${mirrorTxId(transactionId)}`);
+    if (res.ok) {
+      const tx = TransactionTransfersResponse.parse(await res.json()).transactions[0];
+      if (tx?.result === "SUCCESS") return tx.transfers.filter((t) => t.account === accountId).reduce((sum, t) => sum + t.amount, 0);
+      if (tx) return null;
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return null;
+}
