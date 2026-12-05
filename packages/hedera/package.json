@@ -13,5 +13,15 @@
     "@hashgraph/sdk": "^2.81.0",
     "@mlinzi/shared": "workspace:*",
     "zod": "^4.6.7"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./mirror": {
+      "types": "./dist/mirror.d.ts",
+      "default": "./dist/mirror.js"
+    }
   }
 }
