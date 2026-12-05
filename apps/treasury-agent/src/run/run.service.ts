@@ -1,0 +1,103 @@
+import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import type { GuardianVerdict, Proposal, TreasuryAgentConfig } from "@mlinzi/shared";
+import { ObservationService, type AccountSnapshot } from "../agent/observation.service";
+import { ProposalAgent } from "../agent/proposal-agent.service";
+import { TREASURY_CONFIG } from "../config/config.module";
+import { ExecutorService, type ExecutionResult } from "../executor/executor.service";
+import { GuardianClient, stateName } from "../guardian-client/guardian-client.service";
+
+export interface RunReport {
+  startedAt: string;
+  request: string | null;
+  balances: AccountSnapshot[];
+  agent: { decision: string; reasoning: string; proposal?: Proposal; issues?: string[] };
+  guardian?: { taskId: string; state: string; message?: string; verdict?: GuardianVerdict };
+  execution?: ExecutionResult;
+  next?: string;
+}
+
+/**
+ * One treasury cycle: observe → Claude proposes → guardian decides → act on
+ * the verdict. The LLM never touches funds; only the executor does, and only
+ * after a verdict.
+ */
+@Injectable()
+export class RunService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(RunService.name);
+  private running = false;
+  private timer?: NodeJS.Timeout;
+
+  constructor(
+    private readonly observation: ObservationService,
+    private readonly agent: ProposalAgent,
+    private readonly guardian: GuardianClient,
+    private readonly executor: ExecutorService,
+    @Inject(TREASURY_CONFIG) private readonly config: TreasuryAgentConfig,
+  ) {}
+
+  onModuleInit(): void {
+    const minutes = this.config.AGENT_INTERVAL_MINUTES;
+    if (minutes > 0) {
+      this.timer = setInterval(() => {
+        this.runOnce().catch((e: unknown) => this.logger.error(`scheduled run failed: ${errorText(e)}`));
+      }, minutes * 60_000);
+      this.logger.log(`scheduled runs every ${minutes} min`);
+    }
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  get busy(): boolean {
+    return this.running;
+  }
+
+  async runOnce(request?: string): Promise<RunReport> {
+    if (this.running) throw new Error("A run is already in progress");
+    this.running = true;
+    try {
+      return await this.cycle(request);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async cycle(request?: string): Promise<RunReport> {
+    const startedAt = new Date().toISOString();
+    const observed = await this.observation.observe();
+    const outcome = await this.agent.decide(observed, request);
+    const base = { startedAt, request: request ?? null, balances: observed.accounts };
+
+    if (outcome.kind !== "proposal") {
+      this.logger.log(`agent: ${outcome.kind} — ${outcome.reasoning}`);
+      return {
+        ...base,
+        agent: { decision: outcome.kind.toUpperCase(), reasoning: outcome.reasoning, ...("issues" in outcome ? { issues: outcome.issues } : {}) },
+      };
+    }
+
+    const { proposal } = outcome;
+    this.logger.log(`agent proposes ${proposal.action} ${proposal.amount} ${proposal.asset} → ${proposal.target}`);
+    const reply = await this.guardian.review(proposal);
+    const report: RunReport = {
+      ...base,
+      agent: { decision: "PROPOSE", reasoning: proposal.reasoning, proposal },
+      guardian: { taskId: reply.taskId, state: stateName(reply.state), message: reply.message, verdict: reply.verdict },
+    };
+    if (!reply.verdict) {
+      this.logger.warn(`guardian returned no verdict (task ${reply.taskId}: ${reply.message ?? "no message"})`);
+      return report;
+    }
+
+    report.execution = await this.executor.act(proposal, reply.verdict, reply.taskId);
+    if (report.execution.kind === "cosigned") {
+      report.next =
+        `Waiting for the human approver to co-sign schedule ${report.execution.scheduleId} ` +
+        `within ${reply.verdict.approval?.expiresInMinutes ?? 30} minutes. Check: GET /tasks/${reply.taskId}`;
+    }
+    return report;
+  }
+}
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : "unknown error");
