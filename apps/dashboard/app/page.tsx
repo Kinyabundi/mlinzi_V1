@@ -5,6 +5,13 @@ import { buildState } from "@/lib/state";
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  const initial = await buildState(dashboardConfig());
-  return <Dashboard initial={initial} />;
+  const config = dashboardConfig();
+  const initial = await buildState(config);
+  return (
+    <Dashboard
+      initial={initial}
+      walletProjectId={config.WALLETCONNECT_PROJECT_ID ?? null}
+      approverAccountId={config.APPROVER_ACCOUNT_ID}
+    />
+  );
 }

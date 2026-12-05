@@ -19,6 +19,7 @@ const KEYS = [
   "DATA_AGENT_ACCOUNT_ID",
   "GUARDIAN_ACCOUNT_ID",
   "APPROVER_ACCOUNT_ID",
+  "WALLETCONNECT_PROJECT_ID",
 ] as const;
 
 const id = z.string().regex(/^0\.0\.\d+$/);
@@ -33,6 +34,8 @@ export const DashboardConfigSchema = z.object({
   DATA_AGENT_ACCOUNT_ID: id,
   GUARDIAN_ACCOUNT_ID: id,
   APPROVER_ACCOUNT_ID: id,
+  /** Public by design (ships to the browser). Optional: without it, wallet signing is off. */
+  WALLETCONNECT_PROJECT_ID: z.string().regex(/^[0-9a-f]{32}$/).optional(),
 });
 export type DashboardConfig = z.infer<typeof DashboardConfigSchema>;
 

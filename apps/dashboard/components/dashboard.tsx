@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Decision, Outcome, Step } from "@/lib/decisions";
 import type { AccountView, DashboardState, PendingApproval } from "@/lib/state";
+import { useWallet, WalletButton, WalletProvider } from "./wallet";
 
 const HASHSCAN = "https://hashscan.io/testnet";
 const POLL_MS = 5_000;
@@ -47,13 +48,29 @@ function useNow(ms = 1000) {
   return now;
 }
 
-export function Dashboard({ initial }: { initial: DashboardState }) {
+export function Dashboard({
+  initial,
+  walletProjectId,
+  approverAccountId,
+}: {
+  initial: DashboardState;
+  walletProjectId: string | null;
+  approverAccountId: string;
+}) {
+  return (
+    <WalletProvider projectId={walletProjectId} approverAccountId={approverAccountId}>
+      <DashboardBody initial={initial} walletEnabled={walletProjectId !== null} />
+    </WalletProvider>
+  );
+}
+
+function DashboardBody({ initial, walletEnabled }: { initial: DashboardState; walletEnabled: boolean }) {
   const { state, error } = useLiveState(initial);
   const names = useMemo(() => new Map(state.accounts.map((a) => [a.accountId, a.label])), [state.accounts]);
 
   return (
     <main className="mx-auto max-w-[1240px] px-4 pb-24 sm:px-8">
-      <Header topicId={state.topicId} updated={state.generatedAt} error={error} />
+      <Header topicId={state.topicId} updated={state.generatedAt} error={error} walletEnabled={walletEnabled} />
       <Stats state={state} />
       {state.pending.length > 0 && <Pending items={state.pending} names={names} />}
       <Accounts accounts={state.accounts} />
@@ -69,7 +86,17 @@ export function Dashboard({ initial }: { initial: DashboardState }) {
   );
 }
 
-function Header({ topicId, updated, error }: { topicId: string; updated: string; error: boolean }) {
+function Header({
+  topicId,
+  updated,
+  error,
+  walletEnabled,
+}: {
+  topicId: string;
+  updated: string;
+  error: boolean;
+  walletEnabled: boolean;
+}) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line py-8">
       <div className="min-w-0">
@@ -96,6 +123,7 @@ function Header({ topicId, updated, error }: { topicId: string; updated: string;
           <span className={`pulse-dot h-2 w-2 rounded-full ${error ? "bg-reject" : "bg-allow"}`} />
           {error ? "reconnecting…" : `live · ${timeOf(updated)}`}
         </span>
+        {walletEnabled && <WalletButton />}
       </div>
     </header>
   );
@@ -183,19 +211,45 @@ function Sig({ done, label }: { done: boolean; label: string }) {
   );
 }
 
+function ApproveButton({ scheduleId }: { scheduleId: string }) {
+  const w = useWallet();
+  const [result, setResult] = useState<string | null>(null);
+  const disabled = !w.ready || !w.accountId || !w.isApprover || w.busy || result === "SUCCESS";
+  const hint = !w.ready
+    ? "Wallet loading"
+    : !w.accountId
+      ? "Connect HashPack (top right) first"
+      : !w.isApprover
+        ? "Only the approver's account can co-sign"
+        : undefined;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        disabled={disabled}
+        title={hint}
+        onClick={() => {
+          w.approve(scheduleId).then(setResult, () => setResult(null));
+        }}
+        className="min-h-11 rounded-lg bg-ink px-5 text-[15px] font-semibold text-paper disabled:opacity-40"
+      >
+        {w.busy ? "Check HashPack…" : result === "SUCCESS" ? "Approved ✓" : "Approve in HashPack"}
+      </button>
+      <span className="text-[13px] text-muted">
+        {result === "SUCCESS" ? "Signed. The guardian will confirm execution in a few seconds." : (w.error ?? hint ?? "")}
+      </span>
+    </div>
+  );
+}
+
 function ApproveFallback({ scheduleId }: { scheduleId: string }) {
   const cmd = `pnpm schedule:sign ${scheduleId} --as approver`;
   const [copied, setCopied] = useState(false);
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-card p-3">
-      <button
-        type="button"
-        disabled
-        title="Wallet signing arrives with WalletConnect"
-        className="min-h-11 rounded-lg bg-ink px-4 text-[15px] font-medium text-paper opacity-50"
-      >
-        Approve in HashPack
-      </button>
+    <div className="mt-4 grid gap-3 rounded-lg border border-line bg-card p-3">
+      <ApproveButton scheduleId={scheduleId} />
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+      <span className="text-[13px] text-muted">or from a terminal:</span>
       <code className="min-w-0 flex-1 overflow-x-auto px-2 font-mono text-[13px]">{cmd}</code>
       <button
         type="button"
@@ -209,6 +263,7 @@ function ApproveFallback({ scheduleId }: { scheduleId: string }) {
       >
         {copied ? "Copied" : "Copy"}
       </button>
+      </div>
     </div>
   );
 }
