@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400">
+  <title>Mlinzi</title>
+  <g transform="translate(40 24) scale(0.69)">
+    <path d="M256 48 424 108V236c0 116-72 192-168 232C160 428 88 352 88 236V108z" fill="#12372a"/>
+    <path d="M256 86 392 134V236c0 94-56 158-136 194-80-36-136-100-136-194V134z" fill="none" stroke="#f4f2ec" stroke-opacity=".28" stroke-width="8"/>
+    <path d="m178 258 54 54 104-112" fill="none" stroke="#f4f2ec" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="400" y="248" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="168" font-weight="600" letter-spacing="-4" fill="#17150f">Mlinzi</text>
+  <text x="406" y="316" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" font-size="38" fill="#6b675c">guardrails for AI treasury agents</text>
+</svg>

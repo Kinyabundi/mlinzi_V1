@@ -1,1 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 38"><path d="M17 1 32 6v11c0 10-6.5 16.5-15 20C8.5 33.5 2 27 2 17V6z" fill="#12372a"/><path d="m10 19 5 5 9-10" fill="none" stroke="#f4f2ec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Mlinzi</title>
+  <path d="M256 48 424 108V236c0 116-72 192-168 232C160 428 88 352 88 236V108z" fill="#12372a"/>
+  <path d="M256 86 392 134V236c0 94-56 158-136 194-80-36-136-100-136-194V134z" fill="none" stroke="#f4f2ec" stroke-opacity=".28" stroke-width="8"/>
+  <path d="m178 258 54 54 104-112" fill="none" stroke="#f4f2ec" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

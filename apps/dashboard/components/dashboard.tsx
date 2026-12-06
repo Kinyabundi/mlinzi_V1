@@ -144,9 +144,23 @@ function Header({ topicId, updated, error, walletEnabled }: { topicId: string; u
 
 function ShieldMark() {
   return (
-    <svg width="34" height="38" viewBox="0 0 34 38" aria-hidden="true">
-      <path d="M17 1 32 6v11c0 10-6.5 16.5-15 20C8.5 33.5 2 27 2 17V6z" fill="var(--color-brand)" />
-      <path d="m10 19 5 5 9-10" fill="none" stroke="var(--color-paper)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="40" height="40" viewBox="48 40 416 436" aria-hidden="true">
+      <path d="M256 48 424 108V236c0 116-72 192-168 232C160 428 88 352 88 236V108z" fill="var(--color-brand)" />
+      <path
+        d="M256 86 392 134V236c0 94-56 158-136 194-80-36-136-100-136-194V134z"
+        fill="none"
+        stroke="var(--color-paper)"
+        strokeOpacity=".28"
+        strokeWidth="8"
+      />
+      <path
+        d="m178 258 54 54 104-112"
+        fill="none"
+        stroke="var(--color-paper)"
+        strokeWidth="36"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
