@@ -159,8 +159,12 @@ locally, or project env vars when deployed): `HEDERA_NETWORK`,
 `GUARDIAN_ACCOUNT_ID`, `APPROVER_ACCOUNT_ID`.
 
 **Run the agent** panel: preset scenarios (routine, small invoice → ALLOW,
-large invoice → ESCALATE, double charge → Claude declines) start one real
-cycle. The dashboard finds the treasury agent through ENS
+large invoice → ESCALATE, double charge → Claude declines, new vendor →
+Claude declines, fooled agent → guardian REJECTs) start one real cycle. The
+last two use `DEMO_UNKNOWN_VENDOR_ACCOUNT_ID`, a testnet account that is not
+on the allowlist. "Fooled agent" skips Claude and sends the bad proposal
+straight to the guardian, as if the LLM had been prompt-injected; the run
+logs `simulated_compromise` to HCS first so the record stays honest. The dashboard finds the treasury agent through ENS
 (`agent-endpoint[web]` on `treasury.<team>`) and passes through the
 `RUN_TOKEN` typed into the page; it never stores the token, and only fixed
 scenario text is sent, never free-form prompts.
@@ -205,7 +209,7 @@ loader in `packages/shared` (`loadConfig` + a per-service zod schema):
 | --- | --- |
 | Operator scripts | `HEDERA_NETWORK`, `HEDERA_MIRROR_NODE_URL`, `USDC_TOKEN_ID`, `HEDERA_OPERATOR_ID`, `HEDERA_OPERATOR_KEY` |
 | Guardian | network vars, `GUARDIAN_ACCOUNT_ID`, `GUARDIAN_PRIVATE_KEY`, `TREASURY_HOT_ACCOUNT_ID`, `HCS_TOPIC_ID`, `DATABASE_URL`, `GUARDIAN_URL`, `POLICY_ALLOWLIST`, `POLICY_KNOWN_COUNTERPARTIES`, `GUARDIAN_PORT` (default 3001) |
-| Treasury agent | network vars, `TREASURY_HOT_ACCOUNT_ID`, `TREASURY_HOT_PRIVATE_KEY`, `VAULT_ACCOUNT_ID`, `DATA_AGENT_ACCOUNT_ID`, `HCS_TOPIC_ID`, `ANTHROPIC_API_KEY`, `ENS_TEAM_NAME`, `SEPOLIA_RPC_URL`; optional `RUN_TOKEN`, `AGENT_INTERVAL_MINUTES`, `X402_MAX_AUTO_PAY_USD`, `TREASURY_AGENT_PORT` (default 3002) |
+| Treasury agent | network vars, `TREASURY_HOT_ACCOUNT_ID`, `TREASURY_HOT_PRIVATE_KEY`, `VAULT_ACCOUNT_ID`, `DATA_AGENT_ACCOUNT_ID`, `HCS_TOPIC_ID`, `ANTHROPIC_API_KEY`, `ENS_TEAM_NAME`, `SEPOLIA_RPC_URL`; optional `RUN_TOKEN`, `DEMO_UNKNOWN_VENDOR_ACCOUNT_ID`, `AGENT_INTERVAL_MINUTES`, `X402_MAX_AUTO_PAY_USD`, `TREASURY_AGENT_PORT` (default 3002) |
 | Data agent | network vars, `DATA_AGENT_ACCOUNT_ID`, `X402_FACILITATOR_URL`; optional `X402_PRICE_TINYBARS`, `DATA_AGENT_PORT` (default 3003) |
 
 LLM, x402, ENS and vault variables are validated too, and become required
