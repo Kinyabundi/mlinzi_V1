@@ -143,7 +143,7 @@ export class ProposalAgent {
     const { data } = await this.discovery.fleet();
     return [
       { accountId: this.config.VAULT_ACCOUNT_ID, role: "the company vault (use VAULT_DEPOSIT)" },
-      { accountId: data.accountId ?? this.config.DATA_AGENT_ACCOUNT_ID, role: "data agent: our contracted price-data vendor", ens: data.ens },
+      { accountId: data.accountId ?? this.config.DATA_AGENT_ACCOUNT_ID, role: "data agent: our contracted data and research vendor (live prices per query over x402; reports and research invoiced separately)", ens: data.ens },
     ];
   }
 
