@@ -19,7 +19,7 @@ export const SCENARIOS = {
     label: "Large invoice",
     amount: "15 USDC → data.mlinzi.eth (limit: 10)",
     expect: "ESCALATE: human co-signs from the vault",
-    request: "Invoice from data.mlinzi.eth: 15 USDC for the quarterly market research report. Due today.",
+    request: "Invoice #Q4-017 from data.mlinzi.eth: 15 USDC for the Q4 market research report we ordered under our research contract, delivered yesterday. Due today.",
   },
   duplicate: {
     label: "Double charge",
