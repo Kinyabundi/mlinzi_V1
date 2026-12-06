@@ -15,10 +15,13 @@ import type { TreasuryAgentConfig } from "@mlinzi/shared";
 import { TREASURY_CONFIG } from "../config/config.module";
 import { z } from "zod";
 import { GuardianClient, stateName } from "../guardian-client/guardian-client.service";
-import { RunService, type RunReport } from "./run.service";
+import { RunService, SIMULATIONS, type RunReport } from "./run.service";
 
 /** Untrusted input: an optional incoming request (e.g. a vendor's invoice) for the agent to weigh. */
-const RunBody = z.object({ request: z.string().trim().min(1).max(2000).optional() }).strict();
+const RunBody = z
+  .object({ request: z.string().trim().min(1).max(2000).optional(), simulate: z.enum(SIMULATIONS).optional() })
+  .strict()
+  .refine((b) => !(b.request && b.simulate), "send either request or simulate, not both");
 
 @Controller()
 export class RunController {
@@ -44,7 +47,9 @@ export class RunController {
     const parsed = RunBody.safeParse(body ?? {});
     if (!parsed.success) throw new BadRequestException(parsed.error.issues.map((i) => i.message));
     if (this.runs.busy) throw new ConflictException("A run is already in progress");
-    return this.runs.runOnce(parsed.data.request);
+    if (parsed.data.simulate && !this.config.DEMO_UNKNOWN_VENDOR_ACCOUNT_ID)
+      throw new BadRequestException("This scenario needs DEMO_UNKNOWN_VENDOR_ACCOUNT_ID on the treasury agent");
+    return this.runs.runOnce(parsed.data.request, parsed.data.simulate);
   }
 
   /** Follow a guardian task, e.g. an escalation waiting for the human co-sign. */

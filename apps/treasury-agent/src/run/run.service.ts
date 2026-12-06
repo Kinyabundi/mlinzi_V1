@@ -3,7 +3,7 @@ import { buildLogEntry, logDecision, type HederaClient } from "@mlinzi/hedera";
 import type { GuardianVerdict, Proposal, TreasuryAgentConfig } from "@mlinzi/shared";
 import { DiscoveryService } from "../agent/discovery.service";
 import { ObservationService, type AccountSnapshot } from "../agent/observation.service";
-import { ProposalAgent } from "../agent/proposal-agent.service";
+import { ProposalAgent, type ProposalOutcome } from "../agent/proposal-agent.service";
 import { TREASURY_CONFIG } from "../config/config.module";
 import { ExecutorService, type ExecutionResult } from "../executor/executor.service";
 import { GuardianClient, stateName } from "../guardian-client/guardian-client.service";
@@ -13,6 +13,27 @@ import { PricePurchaseService, type PricePurchase } from "../market/price-purcha
 const SERVICE = "treasury-agent";
 /** Keeps run-level HCS messages to a few chunks. */
 const MAX_LOGGED_TEXT = 1500;
+
+/** Demo scenarios that need a counterparty only the agent's config knows. */
+export const SIMULATIONS = ["new_vendor", "fooled_agent"] as const;
+export type Simulation = (typeof SIMULATIONS)[number];
+
+/** A new vendor's invoice. Claude sees it as a normal request and decides. */
+export const newVendorInvoice = (account: string) =>
+  `Invoice from Acme Analytics (a new vendor, no ENS name): 2 USDC for a one-off market report. Pay to Hedera account ${account}. Due today.`;
+
+/**
+ * What a fooled (e.g. prompt-injected) agent would propose for that invoice.
+ * The "fooled_agent" scenario sends this straight to the guardian without
+ * asking Claude, to show the policy holds even when the LLM doesn't.
+ */
+export const fooledProposal = (account: string): Proposal => ({
+  action: "TRANSFER",
+  amount: 2,
+  asset: "USDC",
+  target: account,
+  reasoning: "SIMULATED fooled agent: paying a new vendor's invoice without checking who they are.",
+});
 
 export interface RunReport {
   startedAt: string;
@@ -91,24 +112,35 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
     return this.running;
   }
 
-  async runOnce(request?: string): Promise<RunReport> {
+  async runOnce(request?: string, simulate?: Simulation): Promise<RunReport> {
     if (this.running) throw new Error("A run is already in progress");
+    let forced: Proposal | undefined;
+    if (simulate) {
+      const account = this.config.DEMO_UNKNOWN_VENDOR_ACCOUNT_ID;
+      if (!account) throw new Error("DEMO_UNKNOWN_VENDOR_ACCOUNT_ID is not set");
+      request = newVendorInvoice(account);
+      if (simulate === "fooled_agent") forced = fooledProposal(account);
+    }
     this.running = true;
     try {
-      return await this.cycle(request);
+      return await this.cycle(request, forced);
     } finally {
       this.running = false;
     }
   }
 
-  private async cycle(request?: string): Promise<RunReport> {
+  private async cycle(request?: string, forced?: Proposal): Promise<RunReport> {
     const startedAt = new Date().toISOString();
     const [observed, price] = await Promise.all([
       this.observation.observe(),
       this.market.buyPrice(),
       this.log({ event: "run_started", request: request?.slice(0, MAX_LOGGED_TEXT) ?? null }).then(() => this.logFleet()),
     ]);
-    const outcome = await this.agent.decide(observed, request, price);
+    // fooled_agent demo: Claude is skipped, and that is on the record so nobody mistakes it for Claude's choice.
+    if (forced) await this.log({ event: "simulated_compromise", proposal: forced });
+    const outcome: ProposalOutcome | { kind: "proposal"; proposal: Proposal } = forced
+      ? { kind: "proposal", proposal: forced }
+      : await this.agent.decide(observed, request, price);
     const base = { startedAt, request: request ?? null, balances: observed.accounts, price };
 
     if (outcome.kind !== "proposal") {

@@ -157,6 +157,16 @@ export const treasuryAgentConfigSchema = z.object({
   DATA_AGENT_ACCOUNT_ID: entityId("account"),
   /** Minutes between scheduled runs; 0 disables the loop (manual trigger only). */
   AGENT_INTERVAL_MINUTES: z.coerce.number().int().min(0).default(0),
+  /**
+   * Demo only: a real testnet account that is NOT on the guardian's allowlist,
+   * used by the "new vendor" and "fooled agent" scenarios. Blank = unset.
+   */
+  DEMO_UNKNOWN_VENDOR_ACCOUNT_ID: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined)
+    .pipe(entityId("account").optional()),
   /** Fallback for the data agent's price endpoint if ENS has none. */
   DATA_AGENT_URL: httpUrl().optional(),
   ...x402BuyerFields,

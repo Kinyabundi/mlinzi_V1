@@ -6,7 +6,7 @@ import type { ExecutorService } from "../executor/executor.service";
 import type { GuardianClient, GuardianReply } from "../guardian-client/guardian-client.service";
 import type { PricePurchaseService } from "../market/price-purchase.service";
 import type { HederaClient } from "@mlinzi/hedera";
-import { RunService } from "./run.service";
+import { fooledProposal, newVendorInvoice, RunService } from "./run.service";
 
 const logDecision = jest.fn().mockResolvedValue({ sequenceNumber: 1 });
 jest.mock("@mlinzi/hedera", () => ({
@@ -34,7 +34,7 @@ const verdict = (outcome: GuardianVerdict["outcome"]): GuardianVerdict => ({
 
 beforeEach(() => logDecision.mockClear());
 
-function setup(outcome: ProposalOutcome, reply?: Partial<GuardianReply>) {
+function setup(outcome: ProposalOutcome, reply?: Partial<GuardianReply>, extra: Partial<TreasuryAgentConfig> = {}) {
   const observation = { observe: jest.fn().mockResolvedValue({ at: new Date(), accounts: [], summaries: [] }) };
   const agent = { decide: jest.fn().mockResolvedValue(outcome) };
   const guardian = {
@@ -50,14 +50,39 @@ function setup(outcome: ProposalOutcome, reply?: Partial<GuardianReply>) {
     guardian as unknown as GuardianClient,
     executor as unknown as ExecutorService,
     market as unknown as PricePurchaseService,
-    { AGENT_INTERVAL_MINUTES: 0, HCS_TOPIC_ID: "0.0.7" } as TreasuryAgentConfig,
+    { AGENT_INTERVAL_MINUTES: 0, HCS_TOPIC_ID: "0.0.7", ...extra } as TreasuryAgentConfig,
     {} as HederaClient,
     discovery as unknown as DiscoveryService,
   );
-  return { runs, guardian, executor };
+  return { runs, guardian, executor, agent };
 }
 
 describe("RunService", () => {
+  describe("unknown-vendor scenarios", () => {
+    const vendor = { DEMO_UNKNOWN_VENDOR_ACCOUNT_ID: "0.0.6006" };
+
+    it("new_vendor: Claude sees the invoice and decides", async () => {
+      const { runs, agent, guardian } = setup({ kind: "no_action", reasoning: "not a known counterparty" }, undefined, vendor);
+      await runs.runOnce(undefined, "new_vendor");
+      expect(agent.decide).toHaveBeenCalledWith(expect.anything(), newVendorInvoice("0.0.6006"), expect.anything());
+      expect(guardian.review).not.toHaveBeenCalled();
+    });
+
+    it("fooled_agent: skips Claude, says so on HCS, and still needs the guardian's verdict", async () => {
+      const { runs, agent, guardian, executor } = setup({ kind: "no_action", reasoning: "unused" }, { verdict: verdict("REJECT") }, vendor);
+      await runs.runOnce(undefined, "fooled_agent");
+      expect(agent.decide).not.toHaveBeenCalled();
+      expect(guardian.review).toHaveBeenCalledWith(fooledProposal("0.0.6006"));
+      expect(executor.act).toHaveBeenCalledWith(fooledProposal("0.0.6006"), verdict("REJECT"), "t1");
+      expect(loggedEvents()).toContain("simulated_compromise");
+    });
+
+    it("refuses to simulate without the demo account", async () => {
+      const { runs } = setup({ kind: "no_action", reasoning: "x" });
+      await expect(runs.runOnce(undefined, "fooled_agent")).rejects.toThrow("DEMO_UNKNOWN_VENDOR_ACCOUNT_ID");
+    });
+  });
+
   it("sends a proposal to the guardian and executes only after its verdict", async () => {
     const { runs, guardian, executor } = setup({ kind: "proposal", proposal: PROPOSAL, decision: {} as never });
     const report = await runs.runOnce("pay invoice");
