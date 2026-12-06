@@ -37,6 +37,11 @@ describe("live feed", () => {
     expect(m?.detail).toBe("guardian.t.eth → A2A Agent Card https://g/.well-known/agent-card.json (0.0.1) · data.t.eth → x402 endpoint not published");
   });
 
+  it("flags a simulated compromise", () => {
+    const [m] = toFeed([item("STATE_CHANGE", "treasury-agent", { event: "simulated_compromise", proposal: {} })]);
+    expect(m).toMatchObject({ via: "simulation", tone: "fail" });
+  });
+
   it("shows Claude declining and the escalation path", () => {
     seq = 0;
     const [no, verdict, ask] = toFeed([

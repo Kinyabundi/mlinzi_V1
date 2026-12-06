@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { dashboardConfig } from "@/lib/config";
-import { SCENARIO_IDS, SCENARIOS } from "@/lib/scenarios";
+import { runBody, SCENARIO_IDS, type ScenarioId } from "@/lib/scenarios";
 import { treasuryAgentUrl } from "@/lib/treasury";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +18,6 @@ export async function POST(req: Request): Promise<NextResponse> {
   if (!auth?.startsWith("Bearer ")) return NextResponse.json({ error: "Enter the run token first" }, { status: 401 });
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Unknown scenario" }, { status: 400 });
-  const { request } = SCENARIOS[parsed.data.scenario as keyof typeof SCENARIOS];
 
   let base: string;
   try {
@@ -31,13 +30,18 @@ export async function POST(req: Request): Promise<NextResponse> {
     const res = await fetch(`${base}/run`, {
       method: "POST",
       headers: { authorization: auth, "content-type": "application/json" },
-      body: JSON.stringify(request ? { request } : {}),
+      body: JSON.stringify(runBody(parsed.data.scenario as ScenarioId)),
       signal: AbortSignal.timeout(170_000),
       cache: "no-store",
     });
     const body: unknown = await res.json().catch(() => null);
     if (res.status === 401) return NextResponse.json({ error: "Wrong run token" }, { status: 401 });
     if (res.status === 409) return NextResponse.json({ error: "A run is already in progress" }, { status: 409 });
+    if (res.status === 400) {
+      const message = body && typeof body === "object" ? (body as Record<string, unknown>).message : undefined;
+      const text = Array.isArray(message) ? message.join("; ") : typeof message === "string" ? message : "Agent refused the request";
+      return NextResponse.json({ error: text.slice(0, 300) }, { status: 400 });
+    }
     if (!res.ok) return NextResponse.json({ error: `Agent answered ${res.status}` }, { status: 502 });
     return NextResponse.json({ agent: base, report: body }, { headers: { "cache-control": "no-store" } });
   } catch {

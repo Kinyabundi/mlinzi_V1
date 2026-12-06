@@ -110,6 +110,15 @@ export function toFeedMessage(item: LogItem): FeedMessage | null {
     }
     case "x402_payment_refused":
       return { ...base, from: "treasury", to: "data", via: "x402", text: "Refused to pay: over the spending cap", detail: str(d.reason), tone: "fail" };
+    case "simulated_compromise":
+      return {
+        ...base,
+        from: "treasury",
+        to: "guardian",
+        via: "simulation",
+        text: "Simulation: Claude is skipped, as if it had been fooled. Its bad proposal goes to the guardian anyway.",
+        tone: "fail",
+      };
     case "agent_decision":
       return {
         ...base,
