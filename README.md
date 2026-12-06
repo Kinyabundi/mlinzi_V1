@@ -9,6 +9,60 @@ Built for ETHGlobal Agentic Markets. See [architecture.md](architecture.md).
 
 > Testnet only. Built with Claude Code.
 
+## How the agent decides
+
+Two separate brains, on purpose: **Claude proposes, a deterministic policy
+decides.** The LLM can never move money on its own.
+
+1. **Find peers (ENS).** The treasury agent looks up `guardian.<team>` and
+   `data.<team>` on ENS (Sepolia) and reads their A2A Agent Card URL, x402
+   endpoint and Hedera account from the records. Logged to HCS as
+   `agents_discovered`.
+2. **Gather facts.** Live balances of the hot account and the vault from the
+   mirror node, plus the HBAR/USD price **bought from the data agent over
+   x402** (0.01 HBAR, settled by Blocky402). The price lets Claude value HBAR
+   holdings in USD and size moves against the USDC target.
+3. **Claude proposes.** Claude (Anthropic API) gets its mandate
+   (`apps/treasury-agent/mandate.json`: pay known vendors what is owed, keep
+   about 5 USDC hot, sweep surplus to the vault, propose nothing when nothing
+   is needed), the facts, and any incoming request (an invoice). It returns
+   exactly one of: a `Proposal` (`TRANSFER` or `VAULT_DEPOSIT`, amount, asset,
+   target, target ENS name, reasoning), `NO_ACTION`, or an invalid answer.
+   Everything is validated with zod and logged to HCS, including "no action".
+4. **The guardian decides.** The proposal goes to the guardian agent as an A2A
+   task (`review_proposal`). The guardian is an agent (its own service, Agent
+   Card, Hedera account and ENS name) but contains **no LLM**: it verifies the
+   target's ENS name (ENSIP-28 record + signed consent) and runs the pure
+   rules in `packages/policy`:
+
+   | Rule | Outcome |
+   | --- | --- |
+   | Target's ENS name doesn't verify | REJECT (no ENS name on a transfer: ESCALATE) |
+   | Target not on the allowlist | REJECT |
+   | `VAULT_DEPOSIT` not going to the vault | REJECT |
+   | Per-transaction limit (USDC: >10 escalate, >100 reject) | ESCALATE / REJECT |
+   | Daily cap (USDC: >50 escalate, >200 reject) | ESCALATE / REJECT |
+   | First payment to a counterparty | ESCALATE |
+   | Velocity (5+ payments in 10 min) | ESCALATE |
+   | Unusual amount (over 3× the median payment) | ESCALATE |
+
+   The most severe outcome wins. Proposal and verdict both go to HCS.
+5. **Act on the verdict.**
+   - **ALLOW** → the treasury agent pays from the hot account (HTS transfer).
+   - **ESCALATE** → the guardian creates a Hedera **scheduled transaction** on
+     the 2-of-2 vault; a human co-signs in HashPack from the dashboard. The
+     agent alone can never move vault funds.
+   - **REJECT** → nothing moves.
+
+**Where the rules live:** limits, velocity and unusual-amount settings in
+[`apps/guardian/policy.json`](apps/guardian/policy.json); the allowlist and
+trusted counterparties in the guardian's env (`POLICY_ALLOWLIST`,
+`POLICY_KNOWN_COUNTERPARTIES`). Change either and restart the guardian.
+
+**Hedera services used:** HTS (USDC), HCS (audit trail), Scheduled
+Transactions (human co-sign), mirror node (balances, settlement checks),
+x402 on `hedera:testnet` via Blocky402.
+
 ## Layout
 
 | Path | What |
