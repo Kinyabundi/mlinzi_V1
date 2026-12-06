@@ -111,14 +111,8 @@ export function RunPanel({
   };
 
   return (
-    <section className="mt-10">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-[22px] font-semibold tracking-tight">Run the agent</h2>
-        <p className="text-[13px] text-muted">
-          Starts one real cycle on testnet. Every message below is read back from Hedera as it lands.
-        </p>
-      </div>
-      <div className="mt-4 grid gap-6 rounded-xl border border-line bg-card p-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+    <section>
+      <div className="grid gap-6 rounded-xl border border-line bg-card p-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="min-w-0">
           <label className="flex flex-wrap items-center gap-3 text-sm">
             <span className="text-muted">Run token</span>
@@ -134,6 +128,12 @@ export function RunPanel({
               className="min-w-[260px] flex-1 rounded-md border border-line bg-paper px-3 py-2 font-mono"
             />
           </label>
+          {!token.trim() && (
+            <p className="mt-2 text-[13px] text-muted">
+              Runs spend real testnet funds, so they need the token. Judges get it privately with the submission; everything else on
+              this dashboard is live without one.
+            </p>
+          )}
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {SCENARIO_IDS.map((id) => (
               <button

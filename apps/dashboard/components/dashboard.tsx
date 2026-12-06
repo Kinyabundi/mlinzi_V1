@@ -68,100 +68,303 @@ export function Dashboard({
   );
 }
 
+type ViewId = "overview" | "run" | "policy" | "accounts" | "x402" | "log";
+
+const VIEWS: { id: ViewId; label: string; title: string; note: string; icon: keyof typeof ICONS }[] = [
+  {
+    id: "overview",
+    label: "Overview",
+    title: "Treasury overview",
+    note: "An AI agent runs the treasury. It can only propose. A guardian applies fixed policy — allow, escalate to a human, or reject — and every decision is written to Hedera Consensus Service.",
+    icon: "home",
+  },
+  {
+    id: "run",
+    label: "Run the agent",
+    title: "Run the agent",
+    note: "Starts one real cycle on testnet. Every message in the conversation is read back from Hedera as it lands.",
+    icon: "play",
+  },
+  {
+    id: "policy",
+    label: "Policy",
+    title: "Guardian policy",
+    note: "The rules every proposal is checked against. Plain code, no LLM: Claude can propose anything, but only this decides.",
+    icon: "shield",
+  },
+  {
+    id: "accounts",
+    label: "Accounts",
+    title: "Accounts",
+    note: "Who holds which keys is the whole point: the agent alone can never empty the vault.",
+    icon: "wallet",
+  },
+  {
+    id: "x402",
+    label: "Data bought",
+    title: "Data bought over x402",
+    note: "Before deciding, the agent pays the data agent for an HBAR/USD price via Blocky402. Auto-pay is capped at $1.",
+    icon: "bolt",
+  },
+  {
+    id: "log",
+    label: "Decision log",
+    title: "Decision log",
+    note: "Each step is an HCS message; click its number to see it on HashScan.",
+    icon: "list",
+  },
+];
+const VIEW_IDS = VIEWS.map((v) => v.id);
+
+/** The current view, kept in the URL hash so a link (or a reload) opens the same page. */
+function useView(): [ViewId, (v: ViewId) => void] {
+  const [view, setView] = useState<ViewId>("overview");
+  useEffect(() => {
+    const read = () => {
+      const h = window.location.hash.slice(1) as ViewId;
+      setView(VIEW_IDS.includes(h) ? h : "overview");
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const go = (v: ViewId) => {
+    window.history.replaceState(null, "", `#${v}`);
+    setView(v);
+    window.scrollTo({ top: 0 });
+  };
+  return [view, go];
+}
+
 function DashboardBody({ initial, walletEnabled }: { initial: DashboardState; walletEnabled: boolean }) {
   const [running, setRunning] = useState(false);
   const { state, error } = useLiveState(initial, running);
+  const [view, go] = useView();
   const names = useMemo(() => new Map(state.accounts.map((a) => [a.accountId, a.ens?.name ?? a.label])), [state.accounts]);
+  const meta = VIEWS.find((v) => v.id === view) ?? VIEWS[0]!;
+  const counts: Partial<Record<ViewId, number>> = {
+    run: state.pending.length || undefined,
+    x402: state.purchases.length,
+    log: state.decisions.length,
+  };
 
   return (
-    <main className="mx-auto max-w-[1240px] px-4 pb-24 sm:px-8">
-      <Header topicId={state.topicId} updated={state.generatedAt} error={error} walletEnabled={walletEnabled} />
-      <Stats state={state} />
-      {state.pending.length > 0 && <Pending items={state.pending} names={names} />}
-      <RunPanel feed={state.feed} accounts={state.accounts} onRunningChange={setRunning} />
-      <Tabs
-        tabs={[
-          { id: "policy", label: "Policy", render: () => <PolicyCard names={names} /> },
-          { id: "accounts", label: "Accounts", render: () => <Accounts accounts={state.accounts} /> },
-          {
-            id: "x402",
-            label: `Data bought (x402) · ${state.purchases.length}`,
-            render: () => <Purchases items={state.purchases} totalHbar={state.stats.x402Hbar} />,
-          },
-          { id: "log", label: `Decision log · ${state.decisions.length}`, render: () => <Log decisions={state.decisions} names={names} /> },
-        ]}
+    <div className="min-h-dvh lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
+      <Sidebar
+        view={view}
+        go={go}
+        counts={counts}
+        pending={state.pending.length}
+        topicId={state.topicId}
+        updated={state.generatedAt}
+        error={error}
       />
-      <footer className="mt-16 border-t border-line pt-6 text-sm text-muted">
-        Read-only, apart from starting agent runs with a token. Everything shown comes from the public Hedera testnet mirror node — HCS
-        topic{" "}
-        <a className="underline" href={`${HASHSCAN}/topic/${state.topicId}`} target="_blank" rel="noreferrer">
-          {state.topicId}
-        </a>
-        . No keys live here.
-      </footer>
-    </main>
+      <main className="min-w-0 px-4 pb-20 sm:px-8 xl:px-12">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line py-7">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-balance">{meta.title}</h1>
+            <p className="mt-2 max-w-[72ch] text-[15px] text-muted text-pretty">{meta.note}</p>
+          </div>
+          {walletEnabled && (
+            <div className="shrink-0 text-sm">
+              <WalletButton />
+            </div>
+          )}
+        </header>
+
+        <div className="mt-7 grid gap-8">
+          {state.pending.length > 0 && (view === "overview" || view === "run") && <Pending items={state.pending} names={names} />}
+          {state.pending.length > 0 && view !== "overview" && view !== "run" && (
+            <button
+              type="button"
+              onClick={() => go("run")}
+              className="flex items-center justify-between gap-3 rounded-xl border-2 border-escalate bg-escalate-soft px-5 py-3 text-left text-[15px] font-medium text-escalate"
+            >
+              {state.pending.length} escalated move{state.pending.length === 1 ? "" : "s"} waiting for the human approver
+              <span aria-hidden="true">→</span>
+            </button>
+          )}
+
+          {view === "overview" && <Overview state={state} names={names} go={go} />}
+          {/* Kept mounted so a run in progress survives switching pages. */}
+          <div hidden={view !== "run"}>
+            <RunPanel feed={state.feed} accounts={state.accounts} onRunningChange={setRunning} />
+          </div>
+          {view === "policy" && <PolicyCard names={names} />}
+          {view === "accounts" && <Accounts accounts={state.accounts} />}
+          {view === "x402" && <Purchases items={state.purchases} totalHbar={state.stats.x402Hbar} />}
+          {view === "log" && <Log decisions={state.decisions} names={names} />}
+        </div>
+
+        <footer className="mt-16 border-t border-line pt-6 text-[13px] text-muted">
+          Read-only, apart from starting agent runs with a token. Everything shown comes from the public Hedera testnet mirror node — HCS
+          topic{" "}
+          <a className="underline" href={`${HASHSCAN}/topic/${state.topicId}`} target="_blank" rel="noreferrer">
+            {state.topicId}
+          </a>
+          . No keys live here.
+        </footer>
+      </main>
+    </div>
   );
 }
 
-function Header({ topicId, updated, error, walletEnabled }: { topicId: string; updated: string; error: boolean; walletEnabled: boolean }) {
+function Sidebar({
+  view,
+  go,
+  counts,
+  pending,
+  topicId,
+  updated,
+  error,
+}: {
+  view: ViewId;
+  go: (v: ViewId) => void;
+  counts: Partial<Record<ViewId, number>>;
+  pending: number;
+  topicId: string;
+  updated: string;
+  error: boolean;
+}) {
   return (
-    <header className="border-b border-line py-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <ShieldMark />
-          <h1 className="text-[40px] font-semibold leading-none tracking-tight text-balance">Mlinzi</h1>
+    <aside className="z-10 bg-side text-side-ink lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-r lg:border-side-line">
+      <div className="flex items-center gap-3 px-5 pt-5 pb-3 lg:px-6 lg:pt-7 lg:pb-6">
+        <ShieldMark />
+        <div>
+          <div className="text-[22px] font-semibold leading-none tracking-tight">Mlinzi</div>
+          <div className="mt-1 text-[12px] text-side-muted">Guardrails for an AI treasury</div>
         </div>
-        {walletEnabled && (
-          <div className="text-sm">
-            <WalletButton />
-          </div>
-        )}
       </div>
-      <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
-        <p className="max-w-[60ch] text-[17px] text-muted">
-          An AI agent runs the treasury. It can only <em>propose</em>. A guardian applies fixed policy — allow, escalate to a human, or
-          reject — and every decision is written to Hedera Consensus Service.
-        </p>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="rounded-full border border-line bg-card px-3 py-1">Hedera testnet</span>
-          <a
-            className="rounded-full border border-line bg-card px-3 py-1 font-mono hover:border-ink"
-            href={`${HASHSCAN}/topic/${topicId}`}
-            target="_blank"
-            rel="noreferrer"
-          >
+
+      <nav aria-label="Dashboard" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-visible lg:px-3 lg:pb-0">
+        {VIEWS.map((v) => {
+          const active = v.id === view;
+          const count = counts[v.id];
+          const alert = v.id === "run" && pending > 0;
+          return (
+            <button
+              key={v.id}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              onClick={() => go(v.id)}
+              className={`flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 text-[15px] font-medium transition ${
+                active ? "bg-side-active text-side-ink" : "text-side-muted hover:bg-side-active/60 hover:text-side-ink"
+              }`}
+            >
+              <Icon name={v.icon} />
+              <span className="whitespace-nowrap">{v.label}</span>
+              {count !== undefined && (
+                <span
+                  className={`ml-auto rounded-full px-2 text-[12px] tabular-nums ${
+                    alert ? "bg-escalate text-white" : "bg-side-line text-side-muted"
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="hidden px-6 pt-8 lg:mt-auto lg:block lg:pb-7">
+        <div className="grid gap-3 rounded-xl border border-side-line p-4 text-[13px]">
+          <div className="flex items-center gap-2">
+            <span className={`pulse-dot h-2 w-2 rounded-full ${error ? "bg-reject" : "bg-allow"}`} />
+            <span>{error ? "Reconnecting…" : `Live · ${timeOf(updated)}`}</span>
+          </div>
+          <div className="text-side-muted">Hedera testnet</div>
+          <a className="font-mono text-side-muted hover:text-side-ink" href={`${HASHSCAN}/topic/${topicId}`} target="_blank" rel="noreferrer">
             HCS {topicId} ↗
           </a>
-          <span className="flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1">
-            <span className={`pulse-dot h-2 w-2 rounded-full ${error ? "bg-reject" : "bg-allow"}`} />
-            {error ? "reconnecting…" : `live · ${timeOf(updated)}`}
-          </span>
         </div>
       </div>
-    </header>
+    </aside>
+  );
+}
+
+const ICONS = {
+  home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
+  play: "M7 4.5v15l12-7.5z",
+  shield: "M12 3 20 6v6c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10V6z",
+  wallet: "M3 7a2 2 0 0 1 2-2h13v4M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2zm13 7h.01",
+  bolt: "M13 2 4 14h7l-1 8 9-12h-7z",
+  list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
+} as const;
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+      <path d={ICONS[name]} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
 function ShieldMark() {
   return (
-    <svg width="40" height="40" viewBox="48 40 416 436" aria-hidden="true">
-      <path d="M256 48 424 108V236c0 116-72 192-168 232C160 428 88 352 88 236V108z" fill="var(--color-brand)" />
+    <svg width="36" height="36" viewBox="48 40 416 436" aria-hidden="true">
+      <path d="M256 48 424 108V236c0 116-72 192-168 232C160 428 88 352 88 236V108z" fill="var(--color-side-brand)" />
       <path
         d="M256 86 392 134V236c0 94-56 158-136 194-80-36-136-100-136-194V134z"
         fill="none"
-        stroke="var(--color-paper)"
+        stroke="var(--color-side)"
         strokeOpacity=".28"
         strokeWidth="8"
       />
       <path
         d="m178 258 54 54 104-112"
         fill="none"
-        stroke="var(--color-paper)"
+        stroke="var(--color-side)"
         strokeWidth="36"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
     </svg>
+  );
+}
+
+const FLOW = [
+  { n: 1, title: "Propose", text: "Claude reads balances, buys a live price over x402, and proposes one move — or none." },
+  { n: 2, title: "Guard", text: "The guardian, found through ENS, checks the proposal against fixed policy over A2A." },
+  { n: 3, title: "Prove", text: "Proposal, verdict and execution land on HCS. Big moves wait for a human co-sign." },
+];
+
+function Overview({ state, names, go }: { state: DashboardState; names: Map<string, string>; go: (v: ViewId) => void }) {
+  const recent = state.decisions.filter((d) => d.outcome).slice(0, 3);
+  return (
+    <>
+      <Stats state={state} />
+      <section className="grid gap-4 md:grid-cols-3">
+        {FLOW.map((f) => (
+          <div key={f.n} className="rounded-xl border border-line bg-card p-5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-[13px] font-semibold text-paper">{f.n}</span>
+              <h2 className="text-[17px] font-semibold">{f.title}</h2>
+            </div>
+            <p className="mt-2 text-[14px] text-muted">{f.text}</p>
+          </div>
+        ))}
+      </section>
+      <section>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-[20px] font-semibold tracking-tight">Latest decisions</h2>
+          <button type="button" className="text-[14px] font-medium underline underline-offset-4" onClick={() => go("log")}>
+            Full decision log →
+          </button>
+        </div>
+        <div className="mt-4">
+          <Log decisions={recent} names={names} />
+        </div>
+      </section>
+      <button
+        type="button"
+        onClick={() => go("run")}
+        className="flex min-h-14 items-center justify-between gap-4 rounded-xl bg-brand px-6 text-left text-[17px] font-semibold text-paper"
+      >
+        Run the agent on testnet
+        <span aria-hidden="true">→</span>
+      </button>
+    </>
   );
 }
 
@@ -175,7 +378,7 @@ function Stats({ state }: { state: DashboardState }) {
     { label: "USDC paid out", value: fmt(s.paidOutUsdc), tone: "text-ink" },
   ];
   return (
-    <section className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-5 mt-8">
+    <section className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-5">
       {items.map((i) => (
         <div key={i.label} className="bg-card px-5 py-4">
           <div className={`text-[32px] font-semibold leading-none tabular-nums ${i.tone}`}>{i.value}</div>
@@ -189,7 +392,7 @@ function Stats({ state }: { state: DashboardState }) {
 function Pending({ items, names }: { items: PendingApproval[]; names: Map<string, string> }) {
   const now = useNow();
   return (
-    <section className="mt-10">
+    <section>
       <SectionTitle title="Waiting for a human" note="Escalated moves pay out of the 2-of-2 vault only when the approver signs." />
       <div className="mt-4 grid gap-4">
         {items.map((p) => {
@@ -308,8 +511,7 @@ const ROLE_ACCENT: Record<AccountView["role"], string> = {
 function Accounts({ accounts }: { accounts: AccountView[] }) {
   return (
     <section>
-      <SectionTitle title="Accounts" note="Who holds which keys is the whole point: the agent alone can never empty the vault." />
-      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {accounts.map((a) => (
           <a
             key={a.accountId}
@@ -357,13 +559,12 @@ const TONE_DOT: Record<Step["tone"], string> = {
 function Log({ decisions, names }: { decisions: Decision[]; names: Map<string, string> }) {
   return (
     <section>
-      <SectionTitle title="Decision log" note="Each step is an HCS message; click its number to see it on HashScan." />
       {decisions.length === 0 && (
-        <p className="mt-4 rounded-xl border border-dashed border-line p-8 text-center text-muted">
-          No decisions yet. Trigger the treasury agent with <code className="font-mono">POST /run</code>.
+        <p className="rounded-xl border border-dashed border-line p-8 text-center text-muted">
+          No decisions yet. Start one from <span className="font-medium text-ink">Run the agent</span>.
         </p>
       )}
-      <ol className="mt-4 grid gap-4">
+      <ol className="grid gap-4">
         {decisions.map((d) => (
           <li key={d.key} className="rounded-xl border border-line bg-card p-5">
             <div className="flex flex-wrap items-start gap-4">
@@ -381,8 +582,10 @@ function Log({ decisions, names }: { decisions: Decision[]; names: Map<string, s
                       {d.proposal.action === "VAULT_DEPOSIT" ? "Deposit" : "Pay"} {fmt(d.proposal.amount, 6)} {d.proposal.asset} →{" "}
                       {names.get(d.proposal.target) ?? <span className="font-mono">{d.proposal.target}</span>}
                     </>
-                  ) : (
+                  ) : d.outcome === "INVALID" ? (
                     "Malformed proposal"
+                  ) : (
+                    <span className="text-muted">Agent activity · no move proposed</span>
                   )}
                 </div>
                 <div className="text-[13px] text-muted">
@@ -430,11 +633,11 @@ function Purchases({ items, totalHbar }: { items: Purchase[]; totalHbar: number 
   if (items.length === 0) return <p className="text-muted">No x402 purchases in the recent log yet.</p>;
   return (
     <section>
-      <SectionTitle
-        title="Data bought over x402"
-        note={`Before deciding, the agent pays the data agent for an HBAR/USD price via Blocky402 — auto-pay capped at $1. Total: ${fmt(totalHbar, 4)} HBAR.`}
-      />
-      <ul className="mt-4 grid gap-px overflow-hidden rounded-xl border border-line bg-line">
+      <p className="text-[14px] text-muted">
+        {items.length} purchase{items.length === 1 ? "" : "s"} in the recent log · total{" "}
+        <span className="font-semibold tabular-nums text-ink">{fmt(totalHbar, 4)} HBAR</span>
+      </p>
+      <ul className="mt-3 grid gap-px overflow-hidden rounded-xl border border-line bg-line">
         {items.map((p) => (
           <li key={p.seq} className="flex flex-wrap items-baseline gap-3 bg-card px-4 py-3 text-[14px]">
             <a className="w-12 shrink-0 font-mono text-muted hover:underline" href={p.link} target="_blank" rel="noreferrer">
@@ -474,34 +677,6 @@ function Rules({ rules }: { rules: Decision["rules"] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function Tabs({ tabs }: { tabs: { id: string; label: string; render: () => React.ReactNode }[] }) {
-  const [active, setActive] = useState(tabs[0]?.id);
-  const current = tabs.find((t) => t.id === active) ?? tabs[0];
-  return (
-    <section className="mt-10">
-      <div role="tablist" className="flex flex-wrap gap-1 border-b border-line">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={t.id === current?.id}
-            onClick={() => setActive(t.id)}
-            className={`-mb-px border-b-2 px-4 py-2 text-[15px] font-medium transition ${
-              t.id === current?.id ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" className="mt-6">
-        {current?.render()}
-      </div>
-    </section>
   );
 }
 

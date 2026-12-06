@@ -15,6 +15,12 @@
   --color-reject: #b42318;
   --color-reject-soft: #fbe6e3;
   --color-brand: #12372a;
+  --color-side: #10291f;
+  --color-side-ink: #eef3ee;
+  --color-side-muted: #a3b8ab;
+  --color-side-line: #24413a;
+  --color-side-active: #1d3d31;
+  --color-side-brand: #9fd9b9;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -31,6 +37,9 @@
     --color-reject: #f07b6c;
     --color-reject-soft: #321a17;
     --color-brand: #9fd9b9;
+    --color-side: #0c0d0a;
+    --color-side-line: #26281f;
+    --color-side-active: #1d1f19;
   }
 }
 
