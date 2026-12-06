@@ -25,6 +25,18 @@ describe("live feed", () => {
     expect(feed[3]).toMatchObject({ text: "ALLOW", tone: "ok" });
   });
 
+  it("shows the peers the agent found on ENS", () => {
+    const [m] = toFeed([
+      item("STATE_CHANGE", "treasury-agent", {
+        event: "agents_discovered",
+        guardian: { ens: "guardian.t.eth", endpoint: "https://g/.well-known/agent-card.json", accountId: "0.0.1" },
+        data: { ens: "data.t.eth", endpoint: null, accountId: null },
+      }),
+    ]);
+    expect(m).toMatchObject({ via: "ENS · Sepolia", text: "Found my peers on ENS." });
+    expect(m?.detail).toBe("guardian.t.eth → A2A Agent Card https://g/.well-known/agent-card.json (0.0.1) · data.t.eth → x402 endpoint not published");
+  });
+
   it("shows Claude declining and the escalation path", () => {
     seq = 0;
     const [no, verdict, ask] = toFeed([

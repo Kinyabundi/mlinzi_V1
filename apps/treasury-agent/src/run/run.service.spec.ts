@@ -1,4 +1,5 @@
 import type { GuardianVerdict, TreasuryAgentConfig } from "@mlinzi/shared";
+import type { DiscoveryService } from "../agent/discovery.service";
 import type { ObservationService } from "../agent/observation.service";
 import type { ProposalAgent, ProposalOutcome } from "../agent/proposal-agent.service";
 import type { ExecutorService } from "../executor/executor.service";
@@ -40,6 +41,8 @@ function setup(outcome: ProposalOutcome, reply?: Partial<GuardianReply>) {
     review: jest.fn().mockResolvedValue({ taskId: "t1", state: 3, message: undefined, verdict: verdict("ALLOW"), ...reply }),
   };
   const executor = { act: jest.fn().mockResolvedValue({ kind: "executed", transactionId: "tx", transactionUrl: "u", status: "SUCCESS", hcsSequenceNumber: 9 }) };
+  const peer = (ens: string) => ({ ens, accountId: "0.0.9", endpoint: `https://${ens}/`, paysIn: null });
+  const discovery = { fleet: jest.fn().mockResolvedValue({ guardian: peer("guardian.t.eth"), data: peer("data.t.eth"), resolvedAt: 0 }) };
   const market = { buyPrice: jest.fn().mockResolvedValue({ ok: false, reason: "test", hcsSequenceNumber: null }) };
   const runs = new RunService(
     observation as unknown as ObservationService,
@@ -49,6 +52,7 @@ function setup(outcome: ProposalOutcome, reply?: Partial<GuardianReply>) {
     market as unknown as PricePurchaseService,
     { AGENT_INTERVAL_MINUTES: 0, HCS_TOPIC_ID: "0.0.7" } as TreasuryAgentConfig,
     {} as HederaClient,
+    discovery as unknown as DiscoveryService,
   );
   return { runs, guardian, executor };
 }
@@ -68,7 +72,7 @@ describe("RunService", () => {
     expect(guardian.review).not.toHaveBeenCalled();
     expect(executor.act).not.toHaveBeenCalled();
     expect(report.agent.decision).toBe("NO_ACTION");
-    expect(loggedEvents()).toEqual(["run_started", "agent_decision"]);
+    expect(loggedEvents()).toEqual(["run_started", "agents_discovered", "agent_decision"]);
   });
 
   it("still returns the report when HCS logging fails", async () => {

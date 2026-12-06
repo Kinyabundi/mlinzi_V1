@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { buildLogEntry, logDecision, type HederaClient } from "@mlinzi/hedera";
 import type { GuardianVerdict, Proposal, TreasuryAgentConfig } from "@mlinzi/shared";
+import { DiscoveryService } from "../agent/discovery.service";
 import { ObservationService, type AccountSnapshot } from "../agent/observation.service";
 import { ProposalAgent } from "../agent/proposal-agent.service";
 import { TREASURY_CONFIG } from "../config/config.module";
@@ -43,6 +44,7 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
     private readonly market: PricePurchaseService,
     @Inject(TREASURY_CONFIG) private readonly config: TreasuryAgentConfig,
     @Inject(HEDERA_CLIENT) private readonly hedera: HederaClient,
+    private readonly discovery: DiscoveryService,
   ) {}
 
   /** Run-level events on HCS. Nothing moves funds here, so a logging failure is reported, not fatal. */
@@ -51,6 +53,23 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
       await logDecision(this.hedera, this.config.HCS_TOPIC_ID, buildLogEntry("STATE_CHANGE", SERVICE, data));
     } catch (e) {
       this.logger.error(`HCS log failed (${String(data.event)}): ${errorText(e)}`);
+    }
+  }
+
+  /**
+   * Records who the agent found on ENS this run (names, endpoints, accounts:
+   * all public), so the discovery step is on the audit trail too.
+   */
+  private async logFleet(): Promise<void> {
+    try {
+      const { guardian, data } = await this.discovery.fleet();
+      await this.log({
+        event: "agents_discovered",
+        guardian: { ens: guardian.ens, endpoint: guardian.endpoint, accountId: guardian.accountId },
+        data: { ens: data.ens, endpoint: data.endpoint, accountId: data.accountId },
+      });
+    } catch (e) {
+      this.logger.warn(`ENS discovery failed: ${errorText(e)}`);
     }
   }
 
@@ -87,7 +106,7 @@ export class RunService implements OnModuleInit, OnModuleDestroy {
     const [observed, price] = await Promise.all([
       this.observation.observe(),
       this.market.buyPrice(),
-      this.log({ event: "run_started", request: request?.slice(0, MAX_LOGGED_TEXT) ?? null }),
+      this.log({ event: "run_started", request: request?.slice(0, MAX_LOGGED_TEXT) ?? null }).then(() => this.logFleet()),
     ]);
     const outcome = await this.agent.decide(observed, request, price);
     const base = { startedAt, request: request ?? null, balances: observed.accounts, price };

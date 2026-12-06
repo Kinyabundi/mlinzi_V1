@@ -81,6 +81,18 @@ export function toFeedMessage(item: LogItem): FeedMessage | null {
         ? { ...base, from: "vendor", to: "treasury", via: "incoming request", text: clip(request), tone: "neutral" }
         : { ...base, from: "treasury", to: "treasury", via: "schedule", text: "Starting a routine treasury cycle.", tone: "neutral" };
     }
+    case "agents_discovered": {
+      const peer = (v: unknown, label: string) => {
+        const p = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+        const ens = str(p.ens);
+        if (!ens) return undefined;
+        const account = str(p.accountId);
+        return `${ens} → ${label} ${str(p.endpoint) ?? "not published"}${account ? ` (${account})` : ""}`;
+      };
+      const found = [peer(d.guardian, "A2A Agent Card"), peer(d.data, "x402 endpoint")].filter((p): p is string => !!p);
+      if (!found.length) return null;
+      return { ...base, from: "treasury", to: "treasury", via: "ENS · Sepolia", text: "Found my peers on ENS.", detail: found.join(" · "), tone: "neutral" };
+    }
     case "x402_price_purchase": {
       const tinybars = num(d.paidTinybars);
       const rate = num(d.usdPerHbar);

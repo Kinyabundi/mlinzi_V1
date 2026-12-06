@@ -182,6 +182,8 @@ const TONE_BORDER: Record<FeedMessage["tone"], string> = {
 /** What's probably happening right now, from the last message of the run. */
 function nextStep(last: FeedMessage | undefined, name: (a: Actor) => string): string {
   if (!last || last.via === "incoming request" || last.via === "schedule")
+    return `${name("treasury")} is looking up its peers on ENS…`;
+  if (last.via === "ENS · Sepolia")
     return `${name("treasury")} is buying the HBAR/USD price from ${name("data")} over x402…`;
   if (last.via.startsWith("x402")) return "Claude is reading the balances, the price and the request…";
   if (last.via === "A2A · review_proposal") return `${name("guardian")} is checking policy and verifying the target's ENS name…`;
