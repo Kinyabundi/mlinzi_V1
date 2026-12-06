@@ -7,7 +7,7 @@ logged to the Hedera Consensus Service.
 
 Built for ETHGlobal Agentic Markets. See [architecture.md](architecture.md).
 
-> Testnet only. Built with Claude Code.
+> Testnet only.
 
 ## How the agent decides
 
