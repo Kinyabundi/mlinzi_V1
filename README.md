@@ -118,6 +118,7 @@ written to `.env` and never printed. The vault account is created on Day 2 by
 | `pnpm smoke` | Send allow / escalate / reject proposals to a running guardian |
 | `pnpm --filter @mlinzi/dashboard dev` | Dashboard on http://localhost:3100 |
 | `pnpm hcs:log` | Print the decoded HCS decision log |
+| `pnpm usdc:move <amount> --to treasury\|vault` | Operator top-up: move test USDC the data agent earned back to the treasury (not an agent move; skips the guardian) |
 | `pnpm --filter @mlinzi/guardian dev` | Run the guardian with watch (port 3001) |
 | `pnpm --filter @mlinzi/treasury-agent dev` | Run the treasury agent with watch (port 3002) |
 

@@ -10,7 +10,8 @@
     "vault:setup": "tsx setup-vault-threshold-key.ts",
     "schedule:sign": "tsx sign-schedule.ts",
     "hcs:log": "tsx hcs-log.ts",
-    "ens:setup": "tsx ens-setup.ts"
+    "ens:setup": "tsx ens-setup.ts",
+    "usdc:move": "tsx move-usdc.ts"
   },
   "dependencies": {
     "@a2a-js/sdk": "^1.3.0",
