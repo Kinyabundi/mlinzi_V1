@@ -144,6 +144,7 @@ export function RunPanel({
                 className="rounded-lg border border-line bg-paper p-4 text-left transition hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <div className="font-semibold">{running === id ? `Running… ${elapsed}s` : SCENARIOS[id].label}</div>
+                <div className="mt-1 font-mono text-[13px]">{SCENARIOS[id].amount}</div>
                 <div className="mt-1 text-[13px] text-muted">{SCENARIOS[id].expect}</div>
               </button>
             ))}

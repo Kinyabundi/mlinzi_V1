@@ -4,24 +4,29 @@ import { sepolia } from "viem/chains";
 import type { DashboardConfig } from "./config";
 
 const TTL_MS = 5 * 60_000;
-let cached: { at: number; url: string } | undefined;
+const cache = new Map<string, { at: number; url: string }>();
 
 /**
- * The treasury agent's base URL, from ENS: agent-endpoint[web] on
- * treasury.<team> (ENSIP-26). ENS records are untrusted input, so only an
+ * Origin of one of our agents, from ENS: agent-endpoint[<protocol>] on
+ * <label>.<team> (ENSIP-26). ENS records are untrusted input, so only an
  * https URL (or http on localhost) is accepted.
  */
-export async function treasuryAgentUrl(config: DashboardConfig): Promise<string> {
-  if (cached && Date.now() - cached.at < TTL_MS) return cached.url;
-  if (!config.ENS_TEAM_NAME || !config.SEPOLIA_RPC_URL) throw new Error("ENS_TEAM_NAME and SEPOLIA_RPC_URL are needed to find the agent");
+export async function agentOrigin(config: DashboardConfig, label: "treasury" | "guardian", protocol: "web" | "a2a"): Promise<string> {
+  const key = `${label}:${protocol}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.url;
+  if (!config.ENS_TEAM_NAME || !config.SEPOLIA_RPC_URL) throw new Error("ENS_TEAM_NAME and SEPOLIA_RPC_URL are needed to find the agents");
   const client = createPublicClient({ chain: sepolia, transport: http(config.SEPOLIA_RPC_URL) }) as PublicClient;
-  const name = `treasury.${config.ENS_TEAM_NAME}`;
+  const name = `${label}.${config.ENS_TEAM_NAME}`;
   const profile = await readAgentProfile(client, name);
-  const raw = profile?.endpoints.web;
-  if (!raw) throw new Error(`${name} has no agent-endpoint[web] record`);
+  const raw = profile?.endpoints[protocol];
+  if (!raw) throw new Error(`${name} has no agent-endpoint[${protocol}] record`);
   const url = new URL(raw);
   const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
   if (url.protocol !== "https:" && !(local && url.protocol === "http:")) throw new Error(`${name} endpoint must be https`);
-  cached = { at: Date.now(), url: url.origin };
-  return cached.url;
+  cache.set(key, { at: Date.now(), url: url.origin });
+  return url.origin;
 }
+
+/** The treasury agent's base URL (agent-endpoint[web] on treasury.<team>). */
+export const treasuryAgentUrl = (config: DashboardConfig) => agentOrigin(config, "treasury", "web");

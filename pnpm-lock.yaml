@@ -228,6 +228,9 @@ importers:
       '@mlinzi/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
+      '@mlinzi/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
       '@mlinzi/shared':
         specifier: workspace:*
         version: link:../../packages/shared
