@@ -213,6 +213,15 @@ loader in `packages/shared` (`loadConfig` + a per-service zod schema):
 | Treasury agent | network vars, `TREASURY_HOT_ACCOUNT_ID`, `TREASURY_HOT_PRIVATE_KEY`, `VAULT_ACCOUNT_ID`, `DATA_AGENT_ACCOUNT_ID`, `HCS_TOPIC_ID`, `ANTHROPIC_API_KEY`, `ENS_TEAM_NAME`, `SEPOLIA_RPC_URL`; optional `RUN_TOKEN`, `DEMO_UNKNOWN_VENDOR_ACCOUNT_ID`, `AGENT_INTERVAL_MINUTES`, `X402_MAX_AUTO_PAY_USD`, `TREASURY_AGENT_PORT` (default 3002) |
 | Data agent | network vars, `DATA_AGENT_ACCOUNT_ID`, `X402_FACILITATOR_URL`; optional `X402_PRICE_TINYBARS`, `DATA_AGENT_PORT` (default 3003) |
 
+`ENS_UNIVERSAL_RESOLVER` (optional; guardian, treasury agent, dashboard,
+`ens:setup`) sends ENS lookups to a specific Universal Resolver instead of
+viem's default, ENS's canonical proxy `0xeeee…eeee`. Sepolia is a moving
+target: in December 2026 that proxy was pointed back at a build that can't
+see ENSv2 names, so every lookup returned "no resolver" while the records
+were still on-chain. Setting this to ENS's UniversalResolverV2
+(`0x24e1d8e068620b647ca097f961a61055f4f42d72` on Sepolia) fixed it. Leave it
+blank once the canonical proxy works again.
+
 LLM, x402, ENS and vault variables are validated too, and become required
 as those features land.
 
