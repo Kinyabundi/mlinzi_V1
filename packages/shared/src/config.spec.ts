@@ -159,4 +159,33 @@ describe("loadConfig", () => {
       expect(err.message).not.toContain("short-tok");
     });
   });
+
+  describe("ENS_UNIVERSAL_RESOLVER", () => {
+    const treasuryEnv = {
+      ...base,
+      TREASURY_HOT_ACCOUNT_ID: "0.0.3003",
+      TREASURY_HOT_PRIVATE_KEY: FAKE_KEY,
+      HCS_TOPIC_ID: "0.0.2002",
+      VAULT_ACCOUNT_ID: "0.0.4004",
+      DATA_AGENT_ACCOUNT_ID: "0.0.5005",
+      ANTHROPIC_API_KEY: "test-not-a-key",
+      ENS_TEAM_NAME: "example.eth",
+      SEPOLIA_RPC_URL: "https://ethereum-sepolia-rpc.publicnode.com",
+    };
+    const ur = "0x24e1d8e068620b647ca097f961a61055f4f42d72";
+
+    it("is optional, and blank counts as unset", () => {
+      expect(loadConfig(treasuryAgentConfigSchema, treasuryEnv).ENS_UNIVERSAL_RESOLVER).toBeUndefined();
+      expect(loadConfig(treasuryAgentConfigSchema, { ...treasuryEnv, ENS_UNIVERSAL_RESOLVER: " " }).ENS_UNIVERSAL_RESOLVER).toBeUndefined();
+    });
+
+    it("accepts a contract address", () => {
+      expect(loadConfig(treasuryAgentConfigSchema, { ...treasuryEnv, ENS_UNIVERSAL_RESOLVER: ur }).ENS_UNIVERSAL_RESOLVER).toBe(ur);
+    });
+
+    it("rejects anything else", () => {
+      const err = errorOf(() => loadConfig(treasuryAgentConfigSchema, { ...treasuryEnv, ENS_UNIVERSAL_RESOLVER: "mlinzi.eth" }));
+      expect(err.message).toContain("ENS_UNIVERSAL_RESOLVER");
+    });
+  });
 });

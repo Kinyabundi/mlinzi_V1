@@ -105,7 +105,27 @@ export const x402BuyerFields = {
   X402_MAX_AUTO_PAY_USD: x402Fields.X402_MAX_AUTO_PAY_USD,
 };
 
+/**
+ * Optional override for ENS's Universal Resolver on Sepolia. Blank = viem's
+ * default (ENS's canonical proxy). Set it when that proxy can't see ENSv2 names.
+ */
+const ensUniversalResolverField = {
+  ENS_UNIVERSAL_RESOLVER: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined)
+    .pipe(
+      z
+        .string()
+        .regex(/^0x[0-9a-fA-F]{40}$/, "must be a 0x-prefixed contract address")
+        .transform((v) => v as `0x${string}`)
+        .optional(),
+    ),
+};
+
 export const ensFields = {
+  ...ensUniversalResolverField,
   SEPOLIA_RPC_URL: httpUrl(),
   ENS_TEAM_NAME: required().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)*\.eth$/, "must be an ENS name ending in .eth"),
 };
@@ -131,6 +151,7 @@ export const guardianConfigSchema = z.object({
   VAULT_ACCOUNT_ID: entityId("account"),
   /** For verifying counterparties' ENS names (ENSIP-28) on Sepolia. */
   SEPOLIA_RPC_URL: httpUrl(),
+  ...ensUniversalResolverField,
   GUARDIAN_PORT: port(3001),
   /** Public base URL, advertised in the Agent Card. */
   GUARDIAN_URL: httpUrl(),
