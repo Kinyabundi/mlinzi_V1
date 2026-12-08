@@ -13,6 +13,7 @@ export default function Page() {
       teamName={c.ENS_TEAM_NAME}
       manager={c.ENS_MANAGER_ADDRESS as `0x${string}`}
       rpcUrl={c.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com"}
+      universalResolver={c.ENS_UNIVERSAL_RESOLVER ?? null}
     />
   );
 }

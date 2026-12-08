@@ -1,6 +1,4 @@
-import { readAgentProfile } from "@mlinzi/ens";
-import { createPublicClient, http, type PublicClient } from "viem";
-import { sepolia } from "viem/chains";
+import { createEnsClient, readAgentProfile } from "@mlinzi/ens";
 import type { DashboardConfig } from "./config";
 
 const TTL_MS = 5 * 60_000;
@@ -16,7 +14,7 @@ export async function agentOrigin(config: DashboardConfig, label: "treasury" | "
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.url;
   if (!config.ENS_TEAM_NAME || !config.SEPOLIA_RPC_URL) throw new Error("ENS_TEAM_NAME and SEPOLIA_RPC_URL are needed to find the agents");
-  const client = createPublicClient({ chain: sepolia, transport: http(config.SEPOLIA_RPC_URL) }) as PublicClient;
+  const client = createEnsClient(config.SEPOLIA_RPC_URL, config.ENS_UNIVERSAL_RESOLVER);
   const name = `${label}.${config.ENS_TEAM_NAME}`;
   const profile = await readAgentProfile(client, name);
   const raw = profile?.endpoints[protocol];

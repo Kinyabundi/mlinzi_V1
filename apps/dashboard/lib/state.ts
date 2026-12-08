@@ -7,9 +7,8 @@ import {
   scheduleStatus,
   timestampToMs,
 } from "@mlinzi/hedera/mirror";
-import { createPublicClient, http, type Hex, type PublicClient } from "viem";
-import { sepolia } from "viem/chains";
-import { verifyAgentAccount } from "@mlinzi/ens";
+import type { Hex } from "viem";
+import { createEnsClient, verifyAgentAccount } from "@mlinzi/ens";
 import { toFeed, type FeedMessage } from "./feed";
 import { getAccountEvmAddress } from "@mlinzi/hedera/mirror";
 import type { DashboardConfig } from "./config";
@@ -61,7 +60,7 @@ let ensCache: { at: number; names: Map<string, { name: string; verified: boolean
 async function fleetEns(config: DashboardConfig): Promise<Map<string, { name: string; verified: boolean }>> {
   if (!config.ENS_TEAM_NAME || !config.SEPOLIA_RPC_URL) return new Map();
   if (ensCache && Date.now() - ensCache.at < ENS_TTL_MS) return ensCache.names;
-  const client = createPublicClient({ chain: sepolia, transport: http(config.SEPOLIA_RPC_URL) }) as PublicClient;
+  const client = createEnsClient(config.SEPOLIA_RPC_URL, config.ENS_UNIVERSAL_RESOLVER);
   const fleet = [
     ["treasury", config.TREASURY_HOT_ACCOUNT_ID],
     ["guardian", config.GUARDIAN_ACCOUNT_ID],

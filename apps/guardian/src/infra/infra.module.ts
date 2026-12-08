@@ -1,6 +1,6 @@
 import { Global, Inject, Module, type OnApplicationShutdown } from "@nestjs/common";
-import { createPublicClient, http, type PublicClient } from "viem";
-import { sepolia } from "viem/chains";
+import type { PublicClient } from "viem";
+import { createEnsClient } from "@mlinzi/ens";
 import { createDbClient, type PrismaClient } from "@mlinzi/db";
 import { createTestnetClient, type HederaClient } from "@mlinzi/hedera";
 import type { GuardianConfig } from "@mlinzi/shared";
@@ -34,7 +34,7 @@ export const ENS_CLIENT = Symbol("ENS_CLIENT");
       provide: ENS_CLIENT,
       inject: [GUARDIAN_CONFIG],
       useFactory: (config: GuardianConfig): PublicClient =>
-        createPublicClient({ chain: sepolia, transport: http(config.SEPOLIA_RPC_URL) }) as PublicClient,
+        createEnsClient(config.SEPOLIA_RPC_URL, config.ENS_UNIVERSAL_RESOLVER),
     },
   ],
   exports: [DB, HEDERA_CLIENT, ENS_CLIENT],

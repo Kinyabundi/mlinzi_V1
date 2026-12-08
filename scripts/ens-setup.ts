@@ -19,13 +19,11 @@
  *   pnpm ens:setup --check    # read back and verify only
  */
 import {
-  createPublicClient,
   createWalletClient,
   encodeFunctionData,
   http,
   parseAbi,
   type Hex,
-  type PublicClient,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
@@ -35,6 +33,7 @@ import {
   accountsKey,
   AGENT_CONTEXT,
   agentEndpointKey,
+  createEnsClient,
   consentTypedData,
   encodeAccounts,
   encodeProof,
@@ -56,6 +55,13 @@ const schema = z.object({
   ENS_TEAM_NAME: z.string().regex(/\.eth$/),
   ENS_MANAGER_PRIVATE_KEY: z.string().regex(/^0x[0-9a-f]{64}$/i),
   SEPOLIA_RPC_URL: z.url(),
+  /** Optional ENS Universal Resolver override; blank = viem's default. */
+  ENS_UNIVERSAL_RESOLVER: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined)
+    .pipe(z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional()),
   USDC_TOKEN_ID: z.string(),
   TREASURY_HOT_ACCOUNT_ID: z.string(),
   TREASURY_HOT_PRIVATE_KEY: z.string(),
@@ -95,7 +101,7 @@ async function main(): Promise<void> {
   loadDotEnv(__dirname);
   const c = loadConfig(schema);
   const team = normalize(c.ENS_TEAM_NAME);
-  const pub = createPublicClient({ chain: sepolia, transport: http(c.SEPOLIA_RPC_URL) }) as PublicClient;
+  const pub = createEnsClient(c.SEPOLIA_RPC_URL, c.ENS_UNIVERSAL_RESOLVER as Hex | undefined);
   const manager = privateKeyToAccount(c.ENS_MANAGER_PRIVATE_KEY as Hex);
   const wallet = createWalletClient({ account: manager, chain: sepolia, transport: http(c.SEPOLIA_RPC_URL) });
 

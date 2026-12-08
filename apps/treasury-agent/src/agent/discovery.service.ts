@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { createPublicClient, http, type PublicClient } from "viem";
-import { sepolia } from "viem/chains";
-import { HEDERA_TESTNET_CHAIN_ID, readAgentProfile, type Erc7930Entry } from "@mlinzi/ens";
+import type { PublicClient } from "viem";
+import { createEnsClient, HEDERA_TESTNET_CHAIN_ID, readAgentProfile, type Erc7930Entry } from "@mlinzi/ens";
 import type { TreasuryAgentConfig } from "@mlinzi/shared";
 import { TREASURY_CONFIG } from "../config/config.module";
 
@@ -38,7 +37,7 @@ export class DiscoveryService {
   private cached?: Fleet;
 
   constructor(@Inject(TREASURY_CONFIG) private readonly config: TreasuryAgentConfig) {
-    this.client = createPublicClient({ chain: sepolia, transport: http(config.SEPOLIA_RPC_URL) }) as PublicClient;
+    this.client = createEnsClient(config.SEPOLIA_RPC_URL, config.ENS_UNIVERSAL_RESOLVER);
   }
 
   async fleet(): Promise<Fleet> {

@@ -23,6 +23,7 @@ const KEYS = [
   "ENS_TEAM_NAME",
   "ENS_MANAGER_ADDRESS",
   "SEPOLIA_RPC_URL",
+  "ENS_UNIVERSAL_RESOLVER",
 ] as const;
 
 const id = z.string().regex(/^0\.0\.\d+$/);
@@ -43,6 +44,19 @@ export const DashboardConfigSchema = z.object({
   ENS_TEAM_NAME: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)*\.eth$/).optional(),
   ENS_MANAGER_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
   SEPOLIA_RPC_URL: z.url().optional(),
+  /** Optional ENS Universal Resolver override (public contract address); blank = viem's default. */
+  ENS_UNIVERSAL_RESOLVER: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined)
+    .pipe(
+      z
+        .string()
+        .regex(/^0x[0-9a-fA-F]{40}$/)
+        .transform((v) => v as `0x${string}`)
+        .optional(),
+    ),
 });
 export type DashboardConfig = z.infer<typeof DashboardConfigSchema>;
 

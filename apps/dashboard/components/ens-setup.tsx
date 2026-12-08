@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createPublicClient, createWalletClient, custom, http, parseAbi, type EIP1193Provider } from "viem";
 import { sepolia } from "viem/chains";
+import { sepoliaChain } from "@mlinzi/ens";
 
 /**
  * One-time ENS delegation (ENSv2 Enhanced Access Control): the name's owner
@@ -30,7 +31,17 @@ function injectedProvider(): EIP1193Provider | undefined {
   return eth && typeof eth === "object" && "request" in eth ? (eth as EIP1193Provider) : undefined;
 }
 
-export function EnsSetup({ teamName, manager, rpcUrl }: { teamName: string; manager: `0x${string}`; rpcUrl: string }) {
+export function EnsSetup({
+  teamName,
+  manager,
+  rpcUrl,
+  universalResolver,
+}: {
+  teamName: string;
+  manager: `0x${string}`;
+  rpcUrl: string;
+  universalResolver: `0x${string}` | null;
+}) {
   const [status, setStatus] = useState<Status>({ kind: "idle", text: "" });
   const [tx, setTx] = useState<string | null>(null);
 
@@ -39,7 +50,7 @@ export function EnsSetup({ teamName, manager, rpcUrl }: { teamName: string; mana
       const provider = injectedProvider();
       if (!provider) throw new Error("No browser wallet found — open this page in a browser with MetaMask.");
       setStatus({ kind: "working", text: "Connecting MetaMask…" });
-      const pub = createPublicClient({ chain: sepolia, transport: http(rpcUrl) });
+      const pub = createPublicClient({ chain: sepoliaChain(universalResolver), transport: http(rpcUrl) });
       const wallet = createWalletClient({ chain: sepolia, transport: custom(provider) });
       const [account] = await wallet.requestAddresses();
       if (!account) throw new Error("No account selected");
